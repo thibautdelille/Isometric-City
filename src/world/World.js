@@ -22,7 +22,9 @@ function prepareShadows(object) {
  * Tile (x, z) covers [x, x + 1] × [z, z + 1]; its center is (x + 0.5, 0, z + 0.5).
  *
  * Each tile holds a small data record and at most one placed Object3D,
- * so assets can be dropped in later with `world.place(x, z, mesh)`.
+ * so assets can be dropped in later with `world.place(x, z, mesh)`. A
+ * bigger building covers several tiles with `world.placeArea(tiles, mesh)`:
+ * each of them then holds the same object, and `area`, the list of them.
  */
 export class World {
   constructor(size = 64) {
@@ -34,7 +36,7 @@ export class World {
     this.tiles = [];
     for (let z = 0; z < size; z++) {
       for (let x = 0; x < size; x++) {
-        this.tiles.push({ x, z, type: 'grass', object: null });
+        this.tiles.push({ x, z, type: 'grass', object: null, area: null });
       }
     }
 
@@ -75,14 +77,36 @@ export class World {
     return tile;
   }
 
-  /** Clears a tile back to grass. Returns the removed object, if any. */
+  /**
+   * Places one object over several tiles ([{ x, z }], all in bounds), centered
+   * on them, replacing whatever was there. Every tile gets the object and the
+   * type, so any of them can be picked or bulldozed. Returns the tiles.
+   */
+  placeArea(area, object, type = 'building') {
+    for (const { x, z } of area) this.remove(x, z);
+    prepareShadows(object);
+    const n = area.length;
+    object.position.set(
+      area.reduce((sum, t) => sum + t.x, 0) / n + 0.5,
+      0,
+      area.reduce((sum, t) => sum + t.z, 0) / n + 0.5,
+    );
+    const tiles = area.map(({ x, z }) => this.getTile(x, z));
+    for (const tile of tiles) Object.assign(tile, { object, type, area: tiles });
+    this.objects.add(object);
+    return tiles;
+  }
+
+  /**
+   * Clears a tile back to grass, along with the other tiles of its area if
+   * its object covers several. Returns the removed object, if any.
+   */
   remove(x, z) {
     const tile = this.getTile(x, z);
     if (!tile?.object) return null;
     const object = tile.object;
     this.objects.remove(object);
-    tile.object = null;
-    tile.type = 'grass';
+    for (const t of tile.area ?? [tile]) Object.assign(t, { object: null, type: 'grass', area: null });
     return object;
   }
 

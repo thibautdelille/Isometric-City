@@ -4,7 +4,8 @@ import { CARDS } from './cards.js';
 
 /**
  * Hover and selection of a lot's parts ('house', 'garage', 'garage-slot',
- * the empty spot of a house without a garage, or 'car'), with an outline box around
+ * the empty spot of a house without a garage, or 'car') and of stations
+ * ('station'), with an outline box around
  * each and a card for the selected one. A garage slot also shows its
  * see-through ghost garage while hovered or selected.
  * A target is { x, z, part }: the lot's tile and which part of it.
@@ -124,7 +125,7 @@ export class Selection {
   #groupFor(target) {
     if (!target) return null;
     const tile = this.world.getTile(target.x, target.z);
-    if (tile?.type !== 'house') return null;
+    if (!tile?.object) return null;
     const group = tile.object.children.find((child) => child.userData.part === target.part);
     return group?.visible ? group : null;
   }

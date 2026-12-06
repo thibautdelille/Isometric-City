@@ -1,5 +1,7 @@
 import { createRoad, DIRECTIONS, N, E, S, W } from '../assets/road.js';
 import { createHouse, setHouseFacing, HOUSE_STAGES } from '../assets/house.js';
+import { createStation, stationFootprint } from '../assets/station.js';
+import { randomTownName } from './townName.js';
 
 // createHouse's `facing` is in quarter turns: 0 → front faces +Z, 1 → +X, 2 → -Z, 3 → -X.
 const FACING_FOR_ROAD = { [S]: 0, [E]: 1, [N]: 2, [W]: 3 };
@@ -19,7 +21,8 @@ const jobKey = (x, z, part) => `${x},${z}:${part}`;
  *   one that is still there or one built next to it later
  * - new houses start as a foundation and are built up stage by stage
  * - a garage can be added to a house without one; it is built in its own stages
- * - bulldozing clears a tile and reconnects the roads around it
+ * - a train station covers 4 tiles in a row and shows the town's name
+ * - bulldozing clears a tile (or a station's 4) and reconnects the roads around it
  */
 export class City {
   constructor(world, { rng = Math.random } = {}) {
@@ -27,6 +30,7 @@ export class City {
     this.rng = rng;
     this.constructionSpeed = 1; // 0 pauses construction
     this.construction = new Map(); // 'x,z:part' → { x, z, part, duration, remaining }
+    this.townName = randomTownName(rng);
   }
 
   /** Advances construction. Call once per frame with the frame time in seconds. */
@@ -114,6 +118,31 @@ export class City {
     const newPlan = { ...plan, hasGarage: true, garageWithHouse: false };
     this.#placeLot(x, z, createHouse({ plan: newPlan, stage, garageStage: HOUSE_STAGES[0], facing }));
     this.#scheduleNextStage(x, z, 'garage', HOUSE_STAGES[0]);
+    return true;
+  }
+
+  /** A station fits if all 4 of its tiles (see stationFootprint) are empty grass. */
+  canPlaceStation(x, z, facing) {
+    return stationFootprint(x, z, facing).every((t) => this.isEmpty(t.x, t.z));
+  }
+
+  /** Places a train station with (x, z) as its second tile; `facing` as for createStation. */
+  placeStation(x, z, facing = 0) {
+    if (!this.canPlaceStation(x, z, facing)) return false;
+    this.world.placeArea(stationFootprint(x, z, facing), createStation({ name: this.townName, facing }), 'station');
+    return true;
+  }
+
+  /** Renames the town, and rebuilds every station so its boards show the new name. */
+  renameTown(name) {
+    name = name.trim();
+    if (!name) return false;
+    this.townName = name;
+    const stations = new Set(this.world.tiles.filter((t) => t.type === 'station').map((t) => t.object));
+    for (const station of stations) {
+      const area = this.world.tiles.filter((t) => t.object === station).map(({ x, z }) => ({ x, z }));
+      this.world.placeArea(area, createStation({ name, facing: station.userData.facing }), 'station');
+    }
     return true;
   }
 

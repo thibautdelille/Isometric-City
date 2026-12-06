@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { CURSOR_COLORS } from '../world/TileCursor.js';
+import { createStation, stationFootprint } from '../assets/station.js';
 
 export const TOOLS = [
   { id: 'select', label: 'Select', key: 'Digit1' },
   { id: 'road', label: 'Road', key: 'Digit2' },
   { id: 'house', label: 'House', key: 'Digit3' },
-  { id: 'bulldoze', label: 'Bulldoze', key: 'Digit4' },
+  { id: 'station', label: 'Station', key: 'Digit4' },
+  { id: 'bulldoze', label: 'Bulldoze', key: 'Digit5' },
 ];
 
 /**
@@ -30,21 +32,26 @@ function lPath(a, b) {
  * - Select: click a house, garage or car to open its card
  * - Road: drag to lay an L-shaped road, shown as a preview until release
  * - House: click next to a road
+ * - Station: click to place a 4-tile train station; R turns it a quarter turn
  * - Bulldoze: click or drag over tiles to clear them
  */
 export class Tools {
   constructor({ dom, iso, world, city, selection, cursor, scene, toolbar, tileInfo }) {
-    Object.assign(this, { dom, iso, world, city, selection, cursor, toolbar, tileInfo });
+    Object.assign(this, { dom, iso, world, city, selection, cursor, scene, toolbar, tileInfo });
     this.hover = null;
+    this.stationFacing = 0; // quarter turns, as for createStation; R turns it
+    this.stationGhost = null; // see-through station that follows the pointer
     this.drag = null; // { start, last } while the left button is down
 
     this.preview = new THREE.Group();
     this.preview.renderOrder = 1;
     scene.add(this.preview);
     this.previewGeometry = new THREE.PlaneGeometry(0.96, 0.96).rotateX(-Math.PI / 2);
+    this.ghostMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false });
     this.previewMaterials = {
       ok: new THREE.MeshBasicMaterial({ color: 0x4d5157, transparent: true, opacity: 0.7, depthWrite: false }),
       blocked: new THREE.MeshBasicMaterial({ color: 0xff6b6b, transparent: true, opacity: 0.45, depthWrite: false }),
+      area: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.25, depthWrite: false }),
     };
 
     this.#buildToolbar();
@@ -90,6 +97,7 @@ export class Tools {
     switch (this.tool) {
       case 'road': return this.city.canPlaceRoad(x, z) || this.city.isRoad(x, z);
       case 'house': return this.city.canPlaceHouse(x, z);
+      case 'station': return this.city.canPlaceStation(x, z, this.stationFacing);
       case 'bulldoze': return this.city.canBulldoze(x, z);
       default: return false;
     }
@@ -100,10 +108,12 @@ export class Tools {
     if (!tile) {
       this.cursor.hide();
       this.tileInfo.textContent = 'Tile: —';
+      this.#updateStationPreview();
       return;
     }
-    // The Select tool outlines buildings instead of tiles.
-    if (this.tool === 'select') this.cursor.hide();
+    // The Select tool outlines buildings instead of tiles; the Station tool
+    // shows its whole footprint.
+    if (this.tool === 'select' || this.tool === 'station') this.cursor.hide();
     else this.cursor.moveTo(tile.x, tile.z);
     const ok = this.#canApply(tile);
     this.cursor.setColor(!ok ? CURSOR_COLORS.blocked : this.tool === 'bulldoze' ? CURSOR_COLORS.demolish : CURSOR_COLORS.ok);
@@ -111,9 +121,44 @@ export class Tools {
     const stage = object?.userData.stage;
     const label = stage && stage !== 'complete' ? `${type} (${stage})` : type;
     this.tileInfo.textContent = `Tile: ${tile.x}, ${tile.z} · ${label}`;
+    this.#updateStationPreview();
   }
 
-  #showRoadPreview(tiles) {
+  /** The Station tool's preview: its 4 tiles (red where blocked) and a see-through station. */
+  #updateStationPreview() {
+    const tile = this.tool === 'station' ? this.hover : null;
+    if (!tile) {
+      if (this.stationGhost) this.stationGhost.visible = false;
+      if (this.tool === 'station') this.#showTilePreview([]);
+      return;
+    }
+    const tiles = stationFootprint(tile.x, tile.z, this.stationFacing);
+    this.#showTilePreview(tiles, ({ x, z }) => this.city.isEmpty(x, z), this.previewMaterials.area);
+
+    // Rebuilt when the facing or the town's name changes.
+    const key = `${this.stationFacing}:${this.city.townName}`;
+    if (this.stationGhost?.userData.key !== key) {
+      if (this.stationGhost) this.scene.remove(this.stationGhost);
+      this.stationGhost = createStation({ name: this.city.townName, facing: this.stationFacing });
+      this.stationGhost.traverse((child) => {
+        if (!child.isMesh) return;
+        child.material = this.ghostMaterial;
+        child.castShadow = child.receiveShadow = false;
+      });
+      this.stationGhost.userData.key = key;
+      this.stationGhost.renderOrder = 2; // over the footprint tiles
+      this.scene.add(this.stationGhost);
+    }
+    const n = tiles.length;
+    this.stationGhost.position.set(
+      tiles.reduce((sum, t) => sum + t.x, 0) / n + 0.5,
+      0.005,
+      tiles.reduce((sum, t) => sum + t.z, 0) / n + 0.5,
+    );
+    this.stationGhost.visible = true;
+  }
+
+  #showTilePreview(tiles, isOk = (tile) => this.#canApply(tile), okMaterial = this.previewMaterials.ok) {
     while (this.preview.children.length < tiles.length) {
       this.preview.add(new THREE.Mesh(this.previewGeometry, this.previewMaterials.ok));
     }
@@ -122,7 +167,7 @@ export class Tools {
       mesh.visible = !!tile;
       if (!tile) return;
       mesh.position.set(tile.x + 0.5, 0.025, tile.z + 0.5);
-      mesh.material = this.#canApply(tile) ? this.previewMaterials.ok : this.previewMaterials.blocked;
+      mesh.material = isOk(tile) ? okMaterial : this.previewMaterials.blocked;
     });
   }
 
@@ -133,7 +178,7 @@ export class Tools {
 
   #cancelDrag() {
     this.drag = null;
-    this.#showRoadPreview([]);
+    this.#showTilePreview([]);
   }
 
   #bulldozeAlong(from, to) {
@@ -157,9 +202,11 @@ export class Tools {
 
       if (this.tool === 'house') {
         this.city.placeHouse(tile.x, tile.z);
+      } else if (this.tool === 'station') {
+        this.city.placeStation(tile.x, tile.z, this.stationFacing);
       } else if (this.tool === 'road') {
         this.drag = { start: tile, last: tile };
-        this.#showRoadPreview([tile]);
+        this.#showTilePreview([tile]);
       } else if (this.tool === 'bulldoze') {
         this.drag = { start: tile, last: tile };
         this.city.bulldoze(tile.x, tile.z);
@@ -172,7 +219,7 @@ export class Tools {
       if (this.tool === 'select') this.#setHoverPart(this.selection.pick(e.clientX, e.clientY));
       if (this.drag && this.hover) {
         if (this.tool === 'road') {
-          this.#showRoadPreview(lPath(this.drag.start, this.hover));
+          this.#showTilePreview(lPath(this.drag.start, this.hover));
         } else if (this.tool === 'bulldoze') {
           this.#bulldozeAlong(this.drag.last, this.hover);
         }
@@ -199,6 +246,10 @@ export class Tools {
     window.addEventListener('keydown', (e) => {
       const tool = TOOLS.find((t) => t.key === e.code);
       if (tool) this.setTool(tool.id);
+      if (e.code === 'KeyR' && this.tool === 'station') {
+        this.stationFacing = (this.stationFacing + 1) % 4;
+        this.#updateCursor();
+      }
       if (e.code === 'Escape') {
         // Esc backs out one step: a road drag, then the open card, then the tool.
         if (this.drag) this.#cancelDrag();

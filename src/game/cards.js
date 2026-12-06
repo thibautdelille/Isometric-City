@@ -1,7 +1,9 @@
 // Content and actions for the card that opens when you click a building with
 // the Select tool. Add a field or an action below and it shows up on the card.
 // There is one card per clickable part of a lot: 'house', 'garage',
-// 'garage-slot' (the empty spot next to a house that has no garage) and 'car'.
+// 'garage-slot' (the empty spot next to a house that has no garage) and 'car';
+// and one for a train station, 'station' (its lot is the station, with
+// userData { name, facing }, and it has no plan).
 //
 // Each card function receives a context:
 //   x, z          tile coordinates of the lot
@@ -9,7 +11,7 @@
 //   plan          { wallColor, roofColor, hasGarage, garageWithHouse, car: { type, color } }
 //   stage         the house's stage: 'foundation' | 'framing' | 'complete'
 //   garageStage   the garage's stage, or null without a garage
-//   part          which part was clicked: 'house' | 'garage' | 'garage-slot' | 'car'
+//   part          which part was clicked: 'house' | 'garage' | 'garage-slot' | 'car' | 'station'
 //   city          the City: bulldoze(x, z), buildGarage(x, z), constructionProgress(x, z, part), ...
 //   select(part)  switch the card to another part of the same lot
 //   refresh()     re-render the card (after an action changes what it shows)
@@ -85,6 +87,26 @@ export const CARDS = {
     actions: [
       { label: 'View house', onClick: () => ctx.select('house') },
       ctx.plan.hasGarage && { label: 'View garage', onClick: () => ctx.select('garage') },
+    ],
+  }),
+
+  station: (ctx) => ({
+    title: `${ctx.lot.userData.name} Station`,
+    subtitle: 'Train station',
+    fields: [
+      { label: 'Town', value: ctx.lot.userData.name },
+      { label: 'Platforms', value: '1' },
+    ],
+    actions: [
+      {
+        label: 'Rename town',
+        variant: 'primary',
+        onClick: () => {
+          const name = window.prompt('Town name', ctx.city.townName);
+          if (name) ctx.city.renameTown(name);
+        },
+      },
+      { label: 'Bulldoze', variant: 'danger', onClick: () => ctx.city.bulldoze(ctx.x, ctx.z) },
     ],
   }),
 
