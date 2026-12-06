@@ -115,7 +115,10 @@ function parkingSign(group, x, z) {
   group.add(box(size + 0.006, size + 0.006, 0.012, MAT.post(), x, top - 0.013, z));
 }
 
-/** A parking lot at one end of the strip (side -1 or 1), with a few parked cars. */
+/**
+ * A parking lot at one end of the strip (side -1 or 1). Returns the cars
+ * parked in it, for the caller to add (they are clickable parts of their own).
+ */
 function parkingLot(group, side, rng) {
   const { inner, outer, back, front } = PARKING;
   const width = outer - inner;
@@ -132,16 +135,20 @@ function parkingLot(group, side, rng) {
 
   // Two to four of the stalls taken.
   const taken = new Set();
-  const cars = 2 + Math.floor(rng() * 3);
-  while (taken.size < cars) taken.add(Math.floor(rng() * STALL.count));
-  for (const i of taken) {
-    const car = createCar(pickCar(rng));
+  const count = 2 + Math.floor(rng() * 3);
+  while (taken.size < count) taken.add(Math.floor(rng() * STALL.count));
+  const cars = [];
+  for (const i of [...taken].sort()) {
+    const spec = pickCar(rng);
+    const car = createCar(spec);
+    car.userData.car = spec;
     car.rotation.y = Math.PI; // nose toward the platform
     car.position.set(start + (i + 0.5) * STALL.width, top, back + 0.2);
-    group.add(car);
+    cars.push(car);
   }
 
   parkingSign(group, side * (outer - 0.06), front - 0.04);
+  return cars;
 }
 
 function bench(group, x) {
@@ -268,7 +275,8 @@ function nameBoard(group, name, x) {
  * like a house's: 0 → the building's street side faces +Z and the strip runs
  * along X; 1 → faces +X and the strip runs along Z; 2 → -Z; 3 → -X.
  * Returns a THREE.Group whose origin is the strip's center on the ground, with
- * one clickable part, 'station', and `userData` { kind: 'station', name, facing }.
+ * clickable parts 'station' and 'parked-car-<n>' (each with userData { car,
+ * card: 'parked-car' }), and `userData` { kind: 'station', name, facing }.
  */
 export function createStation({ name, facing = 0 }) {
   const root = new THREE.Group();
@@ -286,9 +294,16 @@ export function createStation({ name, facing = 0 }) {
   bench(part, 0.55);
   building(part);
   for (const x of [-0.6, 0.6]) lamp(part, x, 0.36);
+  // Parked cars are clickable on their own: parts named 'parked-car-0', -1...,
+  // all shown with the 'parked-car' card. They sit beside the station part, so
+  // the station's outline doesn't include them.
   const rng = seededRandom(name);
-  parkingLot(part, -1, rng);
-  parkingLot(part, 1, rng);
+  const cars = [...parkingLot(part, -1, rng), ...parkingLot(part, 1, rng)];
+  cars.forEach((car, i) => {
+    car.userData.part = `parked-car-${i}`;
+    car.userData.card = 'parked-car';
+    root.add(car);
+  });
   nameBoard(part, name, -1.42);
   nameBoard(part, name, 1.42);
 

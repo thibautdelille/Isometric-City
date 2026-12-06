@@ -11,7 +11,9 @@
 //   plan          { wallColor, roofColor, hasGarage, garageWithHouse, car: { type, color } }
 //   stage         the house's stage: 'foundation' | 'framing' | 'complete'
 //   garageStage   the garage's stage, or null without a garage
-//   part          which part was clicked: 'house' | 'garage' | 'garage-slot' | 'car' | 'station'
+//   part          which part was clicked: 'house' | 'garage' | 'garage-slot' | 'car' | 'station' |
+//                 'parked-car-<n>' (a car in a station's parking lot, shown with the 'parked-car' card)
+//   group         the clicked part's THREE.Group (a parked car's has userData.car = { type, color })
 //   city          the City: bulldoze(x, z), buildGarage(x, z), constructionProgress(x, z, part), ...
 //   select(part)  switch the card to another part of the same lot
 //   refresh()     re-render the card (after an action changes what it shows)
@@ -107,6 +109,18 @@ export const CARDS = {
         },
       },
       { label: 'Bulldoze', variant: 'danger', onClick: () => ctx.city.bulldoze(ctx.x, ctx.z) },
+    ],
+  }),
+
+  'parked-car': (ctx) => ({
+    title: CAR_LABELS[ctx.group.userData.car.type],
+    subtitle: `${ctx.lot.userData.name} Station`,
+    fields: [
+      { label: 'Color', value: CAR_COLOR_NAMES[ctx.group.userData.car.color] ?? 'Custom' },
+      { label: 'Parked', value: 'Station parking lot' },
+    ],
+    actions: [
+      { label: 'View station', onClick: () => ctx.select('station') },
     ],
   }),
 

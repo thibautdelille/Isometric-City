@@ -85,7 +85,8 @@ export class Selection {
     // The lot object is replaced when construction moves to the next stage.
     const lot = this.world.getTile(this.selected.x, this.selected.z).object;
     if (lot !== this.renderedLot) {
-      this.card.render(CARDS[this.selected.part](this.#context(lot)));
+      // A part can name its card (several parked cars share one), else the part's name is the card.
+      this.card.render(CARDS[group.userData.card ?? this.selected.part](this.#context(lot, group)));
       this.renderedLot = lot;
     }
     this.card.updateLive();
@@ -105,7 +106,7 @@ export class Selection {
     this.shownGhosts = ghosts;
   }
 
-  #context(lot) {
+  #context(lot, group) {
     const { x, z } = this.selected;
     return {
       x,
@@ -115,6 +116,7 @@ export class Selection {
       stage: lot.userData.stage,
       garageStage: lot.userData.garageStage,
       part: this.selected.part,
+      group,
       city: this.city,
       select: (part) => this.select({ x, z, part }),
       refresh: () => { this.renderedLot = null; },

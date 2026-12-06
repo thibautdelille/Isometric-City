@@ -30,7 +30,7 @@ npm run dev
 - `src/game/City.js`: building rules: roads connect to neighbors, houses need an adjacent road and face it (and turn to a new road if theirs is removed), houses are built stage by stage (`city.constructionSpeed`, 0 pauses), `city.buildGarage(x, z)` adds a garage to a house without one, `city.placeRail(x, z)`, `city.placeStation(x, z, facing)` and `city.renameTown(name)` (`city.townName`), bulldozing reconnects roads
 - `src/game/Tools.js`: toolbar, mouse handling, the road preview and the see-through station preview
 - `src/game/townName.js`: random town names
-- `src/game/cards.js`: **what the building cards show**: fields (static or live) and action buttons for `house`, `garage`, `garage-slot` (the empty garage spot), `car` and `station`. Edit this to add content and actions
+- `src/game/cards.js`: **what the building cards show**: fields (static or live) and action buttons for `house`, `garage`, `garage-slot` (the empty garage spot), `car`, `station` and `parked-car` (a car in a station parking lot). Edit this to add content and actions
 - `src/game/Selection.js`: picks the house, garage, empty garage spot or car under the mouse (skipping hidden street cars), shows the ghost garage on a hovered spot, draws the hover/selection outlines, keeps the card pinned to the building
 - `src/ui/Card.js`: the card's DOM (title, fields, actions) and positioning
 - `src/assets/road.js`: `createRoad(mask)`, a road tile drawn from which neighbors are roads (straight, bend, T, crossing, dead end). Sidewalks belong to road tiles: every side that does not continue into another road gets one, and corners wrap around blocks
