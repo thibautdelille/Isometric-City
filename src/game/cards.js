@@ -1,7 +1,7 @@
 // Content and actions for the card that opens when you click a building with
 // the Select tool. Add a field or an action below and it shows up on the card.
-// There is one card per clickable part of a lot: 'house', 'garage', and
-// 'garage-slot' (the empty spot next to a house that has no garage).
+// There is one card per clickable part of a lot: 'house', 'garage',
+// 'garage-slot' (the empty spot next to a house that has no garage) and 'car'.
 //
 // Each card function receives a context:
 //   x, z          tile coordinates of the lot
@@ -9,7 +9,7 @@
 //   plan          { wallColor, roofColor, hasGarage, garageWithHouse, car: { type, color } }
 //   stage         the house's stage: 'foundation' | 'framing' | 'complete'
 //   garageStage   the garage's stage, or null without a garage
-//   part          which part was clicked: 'house' | 'garage' | 'garage-slot'
+//   part          which part was clicked: 'house' | 'garage' | 'garage-slot' | 'car'
 //   city          the City: bulldoze(x, z), buildGarage(x, z), constructionProgress(x, z, part), ...
 //   select(part)  switch the card to another part of the same lot
 //   refresh()     re-render the card (after an action changes what it shows)
@@ -24,7 +24,7 @@
 // The card is rebuilt whenever the lot changes (a construction stage ends, a
 // garage is added), so ctx always describes the lot as it is now.
 
-import { CAR_LABELS } from '../assets/car.js';
+import { CAR_COLOR_NAMES, CAR_LABELS } from '../assets/car.js';
 
 const STAGE_LABELS = { foundation: 'Foundation', framing: 'Framing', complete: 'Complete' };
 const STREET_SIDES = ['South', 'East', 'North', 'West']; // by facing: +Z, +X, -Z, -X
@@ -71,6 +71,20 @@ export const CARDS = {
     ],
     actions: [
       { label: 'View house', onClick: () => ctx.select('house') },
+    ],
+  }),
+
+  car: (ctx) => ({
+    title: CAR_LABELS[ctx.plan.car.type],
+    subtitle: `Lot ${ctx.x}, ${ctx.z}`,
+    fields: [
+      { label: 'Color', value: CAR_COLOR_NAMES[ctx.plan.car.color] ?? 'Custom' },
+      // The street car is the one kept in userData.streetCar; see house.js.
+      { label: 'Parked', value: ctx.lot.userData.streetCar ? 'On the street' : 'In the driveway' },
+    ],
+    actions: [
+      { label: 'View house', onClick: () => ctx.select('house') },
+      ctx.plan.hasGarage && { label: 'View garage', onClick: () => ctx.select('garage') },
     ],
   }),
 

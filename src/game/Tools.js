@@ -27,7 +27,7 @@ function lPath(a, b) {
 
 /**
  * Left-mouse tools:
- * - Select: click a house or garage to open its card
+ * - Select: click a house, garage or car to open its card
  * - Road: drag to lay an L-shaped road, shown as a preview until release
  * - House: click next to a road
  * - Bulldoze: click or drag over tiles to clear them

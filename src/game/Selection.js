@@ -3,8 +3,8 @@ import { partOf } from '../assets/house.js';
 import { CARDS } from './cards.js';
 
 /**
- * Hover and selection of a lot's parts ('house', 'garage', or 'garage-slot',
- * the empty spot of a house without a garage), with an outline box around
+ * Hover and selection of a lot's parts ('house', 'garage', 'garage-slot',
+ * the empty spot of a house without a garage, or 'car'), with an outline box around
  * each and a card for the selected one. A garage slot also shows its
  * see-through ghost garage while hovered or selected.
  * A target is { x, z, part }: the lot's tile and which part of it.
@@ -32,7 +32,10 @@ export class Selection {
   pick(clientX, clientY) {
     for (const hit of this.iso.raycast(clientX, clientY, this.world.objects.children)) {
       const part = partOf(hit.object);
-      if (!part) continue;
+      // Hidden meshes are still hit: skip parts that are hidden as a whole
+      // (a street car with no road under it). A garage slot's hidden ghost is
+      // fine: the slot itself is visible.
+      if (!part || !part.group.visible) continue;
       const lot = this.#lotOf(hit.object);
       const { x, z } = this.world.worldToTile(lot.position);
       return { x, z, part: part.name };
@@ -122,7 +125,8 @@ export class Selection {
     if (!target) return null;
     const tile = this.world.getTile(target.x, target.z);
     if (tile?.type !== 'house') return null;
-    return tile.object.children.find((child) => child.userData.part === target.part) ?? null;
+    const group = tile.object.children.find((child) => child.userData.part === target.part);
+    return group?.visible ? group : null;
   }
 
   /** The lot (direct child of world.objects) that an object belongs to. */

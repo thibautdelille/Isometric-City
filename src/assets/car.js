@@ -12,7 +12,16 @@ import * as THREE from 'three';
 
 export const CAR_TYPES = ['suv', 'pickup', 'van'];
 export const CAR_LABELS = { suv: 'SUV', pickup: 'Pickup', van: 'Van' };
-const CAR_COLORS = [0xc0392b, 0x2f5d8a, 0xeeeeea, 0xa7adb3, 0x2b2d31, 0x3f6b4a, 0xd9b44a];
+export const CAR_COLOR_NAMES = {
+  0xc0392b: 'Red',
+  0x2f5d8a: 'Blue',
+  0xeeeeea: 'White',
+  0xa7adb3: 'Silver',
+  0x2b2d31: 'Black',
+  0x3f6b4a: 'Green',
+  0xd9b44a: 'Yellow',
+};
+const CAR_COLORS = Object.keys(CAR_COLOR_NAMES).map(Number);
 
 const WIDTH = 0.14;
 const BOTTOM = 0.025; // ground clearance

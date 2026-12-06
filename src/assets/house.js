@@ -360,6 +360,7 @@ function buildGarageSlot(part) {
  */
 function parkCar(lot, spec, onDriveway) {
   const car = createCar(spec);
+  car.userData.part = 'car'; // clickable, like the house and garage
   if (onDriveway) {
     car.rotation.y = Math.PI; // toward the garage door
     car.position.set(GARAGE.x, 0.014, FRONT_Z + (LOT_FRONT - FRONT_Z) * 0.54);
@@ -438,7 +439,7 @@ export function setHouseFacing(lot, facing) {
 
 /**
  * The clickable part an object belongs to: { name, group }, with name
- * 'house', 'garage' or 'garage-slot',
+ * 'house', 'garage', 'garage-slot' or 'car',
  * from the nearest ancestor part group, or null (lawn, trees, roads...).
  */
 export function partOf(object) {
