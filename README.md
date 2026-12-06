@@ -9,14 +9,15 @@ npm run dev
 
 ## Controls
 
-- **1 / 2 / 3** or the toolbar: Road, House, Bulldoze
+- **1 / 2 / 3 / 4** or the toolbar: Select, Road, House, Bulldoze
+- **Select**: click a house or a garage to open its card; click empty ground or press Esc to close it
 - **Road**: left-drag to lay a road (L-shaped, previewed until you release)
 - **House**: click an empty tile next to a road; the house faces that road and is built in stages (foundation, framing, complete) over about 10 seconds. A house whose road is bulldozed turns to another adjacent road, or to the next road built beside it
 - **Bulldoze**: click or drag to clear tiles
 - **Right / middle drag**, **Space + left drag** or **WASD / arrows**: pan
 - **Wheel**: zoom toward the cursor
 - **Q / E**: rotate the view 90°
-- **Esc**: cancel a road drag
+- **Esc**: cancel a road drag, then close the card, then go back to Select
 
 ## Layout
 
@@ -26,8 +27,11 @@ npm run dev
 - `src/world/TileCursor.js`: hover highlight (white = OK, red = not allowed, orange = bulldoze)
 - `src/game/City.js`: building rules: roads connect to neighbors, houses need an adjacent road and face it (and turn to a new road if theirs is removed), houses are built stage by stage (`city.constructionSpeed`, 0 pauses), bulldozing reconnects roads
 - `src/game/Tools.js`: toolbar, mouse handling and the road preview
+- `src/game/cards.js`: **what the building cards show**: fields (static or live) and action buttons for `house` and `garage`. Edit this to add content and actions
+- `src/game/Selection.js`: picks the house or garage under the mouse, draws the hover/selection outlines, keeps the card pinned to the building
+- `src/ui/Card.js`: the card's DOM (title, fields, actions) and positioning
 - `src/assets/road.js`: `createRoad(mask)`, a road tile drawn from which neighbors are roads (straight, bend, T, crossing, dead end). Sidewalks belong to road tiles: every side that does not continue into another road gets one, and corners wrap around blocks
 - `src/assets/house.js`: `createHouse({ stage, plan, rng, facing, garage })`, a house lot (house, front yard, and optionally a garage with driveway) with random colors. `stage` is `foundation` (slab on dirt, lumber pile), `framing` (timber frame) or `complete`; `plan` keeps a lot's colors and garage across stages. `facing` is 0–3 quarter turns; `facing` and `garage` are random if omitted (60% get a garage)
 - `src/main.js`: renderer, lights and the render loop
 
-`window.game` exposes `{ scene, world, city, tools, iso, sun, renderer }` in the browser console for debugging.
+`window.game` exposes `{ scene, world, city, tools, selection, iso, sun, renderer }` in the browser console for debugging.

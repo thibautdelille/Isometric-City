@@ -51,6 +51,18 @@ export class City {
     return mask;
   }
 
+  /**
+   * Construction progress of the house at (x, z), from 0 (just placed) to 1
+   * (complete), counting each stage before 'complete' as an equal share.
+   */
+  constructionProgress(x, z) {
+    const stage = this.world.getTile(x, z)?.object?.userData.stage;
+    const job = this.construction.get(`${x},${z}`);
+    if (!stage || !job) return 1;
+    const done = HOUSE_STAGES.indexOf(stage) + (1 - job.remaining / job.duration);
+    return Math.min(1, done / (HOUSE_STAGES.length - 1));
+  }
+
   canPlaceRoad(x, z) {
     return this.isEmpty(x, z);
   }
@@ -107,7 +119,8 @@ export class City {
       return;
     }
     const [lo, hi] = STAGE_SPREAD;
-    this.construction.set(key, { x, z, remaining: seconds * (lo + this.rng() * (hi - lo)) });
+    const duration = seconds * (lo + this.rng() * (hi - lo));
+    this.construction.set(key, { x, z, duration, remaining: duration });
   }
 
   /** Rebuilds the house at the next stage, keeping its plan and facing. */

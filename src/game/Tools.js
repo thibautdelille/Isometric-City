@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { CURSOR_COLORS } from '../world/TileCursor.js';
 
 export const TOOLS = [
-  { id: 'road', label: 'Road', key: 'Digit1' },
-  { id: 'house', label: 'House', key: 'Digit2' },
-  { id: 'bulldoze', label: 'Bulldoze', key: 'Digit3' },
+  { id: 'select', label: 'Select', key: 'Digit1' },
+  { id: 'road', label: 'Road', key: 'Digit2' },
+  { id: 'house', label: 'House', key: 'Digit3' },
+  { id: 'bulldoze', label: 'Bulldoze', key: 'Digit4' },
 ];
 
 /**
@@ -25,14 +26,15 @@ function lPath(a, b) {
 }
 
 /**
- * Left-mouse building tools:
+ * Left-mouse tools:
+ * - Select: click a house or garage to open its card
  * - Road: drag to lay an L-shaped road, shown as a preview until release
  * - House: click next to a road
  * - Bulldoze: click or drag over tiles to clear them
  */
 export class Tools {
-  constructor({ dom, iso, world, city, cursor, scene, toolbar, tileInfo }) {
-    Object.assign(this, { dom, iso, world, city, cursor, toolbar, tileInfo });
+  constructor({ dom, iso, world, city, selection, cursor, scene, toolbar, tileInfo }) {
+    Object.assign(this, { dom, iso, world, city, selection, cursor, toolbar, tileInfo });
     this.hover = null;
     this.drag = null; // { start, last } while the left button is down
 
@@ -47,12 +49,13 @@ export class Tools {
 
     this.#buildToolbar();
     this.#bindEvents();
-    this.setTool('road');
+    this.setTool('select');
   }
 
   setTool(id) {
     this.tool = id;
     this.#cancelDrag();
+    if (id !== 'select') this.#setHoverPart(null);
     for (const button of this.toolbar.querySelectorAll('button')) {
       button.classList.toggle('active', button.dataset.tool === id);
     }
@@ -99,7 +102,9 @@ export class Tools {
       this.tileInfo.textContent = 'Tile: —';
       return;
     }
-    this.cursor.moveTo(tile.x, tile.z);
+    // The Select tool outlines buildings instead of tiles.
+    if (this.tool === 'select') this.cursor.hide();
+    else this.cursor.moveTo(tile.x, tile.z);
     const ok = this.#canApply(tile);
     this.cursor.setColor(!ok ? CURSOR_COLORS.blocked : this.tool === 'bulldoze' ? CURSOR_COLORS.demolish : CURSOR_COLORS.ok);
     const { type, object } = this.world.getTile(tile.x, tile.z);
@@ -121,6 +126,11 @@ export class Tools {
     });
   }
 
+  #setHoverPart(target) {
+    this.selection.setHover(target);
+    this.dom.style.cursor = target ? 'pointer' : '';
+  }
+
   #cancelDrag() {
     this.drag = null;
     this.#showRoadPreview([]);
@@ -135,6 +145,12 @@ export class Tools {
 
     el.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || this.iso.isPanButton(e)) return;
+      if (this.tool === 'select') {
+        const target = this.selection.pick(e.clientX, e.clientY);
+        if (target) this.selection.select(target);
+        else this.selection.clear();
+        return;
+      }
       const tile = this.#tileAt(e);
       if (!tile) return;
       el.setPointerCapture(e.pointerId);
@@ -153,6 +169,7 @@ export class Tools {
 
     el.addEventListener('pointermove', (e) => {
       this.hover = this.#tileAt(e);
+      if (this.tool === 'select') this.#setHoverPart(this.selection.pick(e.clientX, e.clientY));
       if (this.drag && this.hover) {
         if (this.tool === 'road') {
           this.#showRoadPreview(lPath(this.drag.start, this.hover));
@@ -175,13 +192,19 @@ export class Tools {
 
     el.addEventListener('pointerleave', () => {
       this.hover = null;
+      this.#setHoverPart(null);
       this.#updateCursor();
     });
 
     window.addEventListener('keydown', (e) => {
       const tool = TOOLS.find((t) => t.key === e.code);
       if (tool) this.setTool(tool.id);
-      if (e.code === 'Escape') this.#cancelDrag();
+      if (e.code === 'Escape') {
+        // Esc backs out one step: a road drag, then the open card, then the tool.
+        if (this.drag) this.#cancelDrag();
+        else if (this.selection.selected) this.selection.clear();
+        else this.setTool('select');
+      }
     });
   }
 }

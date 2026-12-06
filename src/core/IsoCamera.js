@@ -66,13 +66,30 @@ export class IsoCamera {
 
   /** Returns the point on the ground plane (y = 0) under a screen position, or null. */
   screenToGround(clientX, clientY, out = new THREE.Vector3()) {
+    this.#aimRay(clientX, clientY);
+    return this.raycaster.ray.intersectPlane(this.groundPlane, out);
+  }
+
+  /** Meshes (searched recursively in `objects`) under a screen position, nearest first. */
+  raycast(clientX, clientY, objects) {
+    this.#aimRay(clientX, clientY);
+    return this.raycaster.intersectObjects(objects, true);
+  }
+
+  /** Screen position (client pixels) of a world point. */
+  worldToScreen(point) {
+    const rect = this.dom.getBoundingClientRect();
+    const v = point.clone().project(this.camera);
+    return { x: rect.left + ((v.x + 1) / 2) * rect.width, y: rect.top + ((1 - v.y) / 2) * rect.height };
+  }
+
+  #aimRay(clientX, clientY) {
     const rect = this.dom.getBoundingClientRect();
     const ndc = new THREE.Vector2(
       ((clientX - rect.left) / rect.width) * 2 - 1,
       -((clientY - rect.top) / rect.height) * 2 + 1,
     );
     this.raycaster.setFromCamera(ndc, this.camera);
-    return this.raycaster.ray.intersectPlane(this.groundPlane, out);
   }
 
   update(dt) {

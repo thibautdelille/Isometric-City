@@ -1,0 +1,123 @@
+import * as THREE from 'three';
+import { partOf } from '../assets/house.js';
+import { CARDS } from './cards.js';
+
+/**
+ * Hover and selection of buildings (a lot's 'house' or 'garage' part), with
+ * an outline box around each and a card for the selected one.
+ * A target is { x, z, part }: the lot's tile and which part of it.
+ */
+export class Selection {
+  constructor({ world, city, iso, scene, card }) {
+    Object.assign(this, { world, city, iso, card });
+    this.hovered = null;
+    this.selected = null;
+    this.renderedLot = null; // lot object the card was last rendered for
+
+    this.hoverBox = new THREE.BoxHelper(undefined, 0xffffff);
+    this.hoverBox.material.transparent = true;
+    this.hoverBox.material.opacity = 0.6;
+    this.selectedBox = new THREE.BoxHelper(undefined, 0xffd54a);
+    // Draw the selection outline over the building so all of it shows.
+    this.selectedBox.material.depthTest = false;
+    this.selectedBox.renderOrder = 2;
+    this.hoverBox.visible = this.selectedBox.visible = false;
+    scene.add(this.hoverBox, this.selectedBox);
+  }
+
+  /** The building part under a screen position, or null. */
+  pick(clientX, clientY) {
+    for (const hit of this.iso.raycast(clientX, clientY, this.world.objects.children)) {
+      const part = partOf(hit.object);
+      if (!part) continue;
+      const lot = this.#lotOf(hit.object);
+      const { x, z } = this.world.worldToTile(lot.position);
+      return { x, z, part: part.name };
+    }
+    return null;
+  }
+
+  setHover(target) {
+    this.hovered = target;
+  }
+
+  select(target) {
+    this.selected = target;
+    this.renderedLot = null; // render on the next update()
+  }
+
+  clear() {
+    this.selected = null;
+    this.renderedLot = null;
+    this.card.hide();
+  }
+
+  /** Call every frame: keeps outlines and the card in sync with the world. */
+  update() {
+    const hoverGroup = this.#groupFor(this.hovered);
+    const showHover = hoverGroup && !this.#same(this.hovered, this.selected);
+    this.hoverBox.visible = !!showHover;
+    if (showHover) this.hoverBox.setFromObject(hoverGroup);
+
+    if (!this.selected) {
+      this.selectedBox.visible = false;
+      return;
+    }
+    const group = this.#groupFor(this.selected);
+    if (!group) {
+      this.clear(); // bulldozed, or the part no longer exists
+      this.selectedBox.visible = false;
+      return;
+    }
+
+    this.selectedBox.visible = true;
+    this.selectedBox.setFromObject(group);
+
+    // The lot object is replaced when construction moves to the next stage.
+    const lot = this.world.getTile(this.selected.x, this.selected.z).object;
+    if (lot !== this.renderedLot) {
+      this.card.render(CARDS[this.selected.part](this.#context(lot)));
+      this.renderedLot = lot;
+    }
+    this.card.updateLive();
+
+    const box = new THREE.Box3().setFromObject(group);
+    const anchor = new THREE.Vector3((box.min.x + box.max.x) / 2, box.max.y, (box.min.z + box.max.z) / 2);
+    this.card.pinTo(this.iso.worldToScreen(anchor));
+  }
+
+  // ---------------------------------------------------------------------------
+
+  #context(lot) {
+    const { x, z } = this.selected;
+    return {
+      x,
+      z,
+      lot,
+      plan: lot.userData.plan,
+      stage: lot.userData.stage,
+      city: this.city,
+      select: (part) => this.select({ x, z, part }),
+      refresh: () => { this.renderedLot = null; },
+      close: () => this.clear(),
+    };
+  }
+
+  #groupFor(target) {
+    if (!target) return null;
+    const tile = this.world.getTile(target.x, target.z);
+    if (tile?.type !== 'house') return null;
+    return tile.object.children.find((child) => child.userData.part === target.part) ?? null;
+  }
+
+  /** The lot (direct child of world.objects) that an object belongs to. */
+  #lotOf(object) {
+    let o = object;
+    while (o.parent && o.parent !== this.world.objects) o = o.parent;
+    return o;
+  }
+
+  #same(a, b) {
+    return !!a && !!b && a.x === b.x && a.z === b.z && a.part === b.part;
+  }
+}

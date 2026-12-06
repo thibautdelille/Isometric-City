@@ -245,12 +245,29 @@ function addLumberPile(lot, layers) {
   lot.add(pile);
 }
 
+/**
+ * Empty group for one clickable part of a lot ('house' or 'garage'). Its
+ * meshes are what a click on that building hits; see partOf().
+ */
+function addPart(lot, name) {
+  const group = new THREE.Group();
+  group.name = name;
+  group.userData.part = name;
+  lot.add(group);
+  return group;
+}
+
+/** The lot's 'house' and 'garage' part groups (garage is null without one). */
+function addParts(lot, plan) {
+  return { house: addPart(lot, 'house'), garage: plan.hasGarage ? addPart(lot, 'garage') : null };
+}
+
 /** Concrete slabs for the house and (if planned) the garage. */
-function addFoundations(lot, hasGarage) {
-  lot.add(box(HOUSE.width + 0.03, FOUNDATION, HOUSE.depth + 0.03, MAT.foundation(), HOUSE.x, 0, HOUSE.z));
-  if (hasGarage) {
+function addFoundations(parts) {
+  parts.house.add(box(HOUSE.width + 0.03, FOUNDATION, HOUSE.depth + 0.03, MAT.foundation(), HOUSE.x, 0, HOUSE.z));
+  if (parts.garage) {
     // Extends 0.015 past the garage's outer and back walls, like the house's.
-    lot.add(box(GARAGE.width + 0.015, FOUNDATION, GARAGE.depth + 0.03, MAT.foundation(), GARAGE.x + 0.0075, 0, GARAGE.z));
+    parts.garage.add(box(GARAGE.width + 0.015, FOUNDATION, GARAGE.depth + 0.03, MAT.foundation(), GARAGE.x + 0.0075, 0, GARAGE.z));
   }
 }
 
@@ -258,8 +275,8 @@ function addFoundations(lot, hasGarage) {
 
 const DOOR_X = HOUSE.x - 0.08;
 
-/** Attached garage on the house's +X side, with its driveway. */
-function addGarage(lot, wallMat, roofMat) {
+/** Attached garage on the house's +X side. */
+function addGarage(garagePart, wallMat, roofMat) {
   // Ridge runs front-to-back.
   const garage = gabledBuilding({
     width: GARAGE.depth, // ridge length
@@ -271,55 +288,56 @@ function addGarage(lot, wallMat, roofMat) {
   });
   garage.group.rotation.y = Math.PI / 2;
   garage.group.position.set(GARAGE.x, FOUNDATION, GARAGE.z);
-  lot.add(garage.group);
+  garagePart.add(garage.group);
 
   const doorW = 0.17;
   const doorTall = 0.15;
   const doorZ = FRONT_Z + 0.005;
-  lot.add(box(doorW, doorTall, 0.012, MAT.garageDoor(), GARAGE.x, FOUNDATION, doorZ));
+  garagePart.add(box(doorW, doorTall, 0.012, MAT.garageDoor(), GARAGE.x, FOUNDATION, doorZ));
   for (let i = 1; i <= 3; i++) {
-    lot.add(box(doorW, 0.005, 0.016, MAT.garageDoorLine(), GARAGE.x, FOUNDATION + (doorTall * i) / 4, doorZ));
+    garagePart.add(box(doorW, 0.005, 0.016, MAT.garageDoorLine(), GARAGE.x, FOUNDATION + (doorTall * i) / 4, doorZ));
   }
-
-  const drivewayLength = LOT_FRONT - FRONT_Z;
-  lot.add(box(0.19, 0.014, drivewayLength, MAT.concrete(), GARAGE.x, 0, FRONT_Z + drivewayLength / 2));
 }
 
 function buildFinished(lot, plan) {
   const wallMat = material(plan.wallColor);
   const roofMat = material(plan.roofColor);
+  const parts = addParts(lot, plan);
 
-  // Ground: lawn and front path.
+  // Ground: lawn, front path and (with a garage) driveway.
   const lawnSize = 1 - 2 * LAWN_INSET;
   lot.add(box(lawnSize, 0.01, lawnSize, MAT.lawn()));
   const pathLength = LOT_FRONT - FRONT_Z;
   lot.add(box(0.065, 0.013, pathLength, MAT.path(), DOOR_X, 0, FRONT_Z + pathLength / 2));
+  if (plan.hasGarage) {
+    lot.add(box(0.19, 0.014, pathLength, MAT.concrete(), GARAGE.x, 0, FRONT_Z + pathLength / 2));
+  }
 
   // House.
-  addFoundations(lot, plan.hasGarage);
+  addFoundations(parts);
   const house = gabledBuilding({ ...HOUSE, wallMat, roofMat });
   house.group.position.set(HOUSE.x, FOUNDATION, HOUSE.z);
-  lot.add(house.group);
+  parts.house.add(house.group);
 
   const top = FOUNDATION + HOUSE.wallHeight;
-  lot.add(box(0.065, 0.2, 0.065, MAT.chimney(), HOUSE.x - HOUSE.width * 0.25, top, HOUSE.z - HOUSE.depth * 0.2));
+  parts.house.add(box(0.065, 0.2, 0.065, MAT.chimney(), HOUSE.x - HOUSE.width * 0.25, top, HOUSE.z - HOUSE.depth * 0.2));
 
   // Door and windows. With a garage, the +X wall is covered, so no window there.
   const doorH = 0.17;
-  lot.add(box(0.085, doorH, 0.016, MAT.door(), DOOR_X, FOUNDATION, FRONT_Z + 0.004));
+  parts.house.add(box(0.085, doorH, 0.016, MAT.door(), DOOR_X, FOUNDATION, FRONT_Z + 0.004));
   const windowY = FOUNDATION + HOUSE.wallHeight * 0.58;
   const backZ = HOUSE.z - HOUSE.depth / 2 - 0.004;
   const leftX = HOUSE.x - HOUSE.width / 2 - 0.004;
-  lot.add(windowMesh(HOUSE.x + 0.1, windowY, FRONT_Z + 0.004));
-  lot.add(windowMesh(HOUSE.x - 0.11, windowY, backZ, Math.PI));
-  lot.add(windowMesh(HOUSE.x + 0.11, windowY, backZ, Math.PI));
-  lot.add(windowMesh(leftX, windowY, HOUSE.z, -Math.PI / 2));
+  parts.house.add(windowMesh(HOUSE.x + 0.1, windowY, FRONT_Z + 0.004));
+  parts.house.add(windowMesh(HOUSE.x - 0.11, windowY, backZ, Math.PI));
+  parts.house.add(windowMesh(HOUSE.x + 0.11, windowY, backZ, Math.PI));
+  parts.house.add(windowMesh(leftX, windowY, HOUSE.z, -Math.PI / 2));
 
-  if (plan.hasGarage) {
-    addGarage(lot, wallMat, roofMat);
+  if (parts.garage) {
+    addGarage(parts.garage, wallMat, roofMat);
   } else {
     const rightX = HOUSE.x + HOUSE.width / 2 + 0.004;
-    lot.add(windowMesh(rightX, windowY, HOUSE.z, Math.PI / 2));
+    parts.house.add(windowMesh(rightX, windowY, HOUSE.z, Math.PI / 2));
   }
 
   // Front yard.
@@ -331,23 +349,24 @@ function buildFinished(lot, plan) {
 
 function buildFoundation(lot, plan) {
   addDirt(lot);
-  addFoundations(lot, plan.hasGarage);
+  addFoundations(addParts(lot, plan));
   addLumberPile(lot, 4);
 }
 
 function buildFraming(lot, plan) {
   addDirt(lot);
-  addFoundations(lot, plan.hasGarage);
+  const parts = addParts(lot, plan);
+  addFoundations(parts);
 
   const house = framedBuilding(HOUSE);
   house.position.set(HOUSE.x, FOUNDATION, HOUSE.z);
-  lot.add(house);
+  parts.house.add(house);
 
-  if (plan.hasGarage) {
+  if (parts.garage) {
     const garage = framedBuilding({ width: GARAGE.depth, depth: GARAGE.width, wallHeight: GARAGE.wallHeight, pitch: GARAGE.pitch });
     garage.rotation.y = Math.PI / 2;
     garage.position.set(GARAGE.x, FOUNDATION, GARAGE.z);
-    lot.add(garage);
+    parts.garage.add(garage);
   }
 
   addLumberPile(lot, 2);
@@ -367,6 +386,17 @@ const BUILDERS = { foundation: buildFoundation, framing: buildFraming, complete:
 export function setHouseFacing(lot, facing) {
   lot.userData.facing = facing;
   lot.rotation.y = facing * (Math.PI / 2);
+}
+
+/**
+ * The clickable part an object belongs to: { name: 'house' | 'garage', group }
+ * from the nearest ancestor part group, or null (lawn, trees, roads...).
+ */
+export function partOf(object) {
+  for (let o = object; o; o = o.parent) {
+    if (o.userData.part) return { name: o.userData.part, group: o };
+  }
+  return null;
 }
 
 /** Share of randomly generated lots that get a garage. */
