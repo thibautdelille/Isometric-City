@@ -1,7 +1,7 @@
 import { createRoad, DIRECTIONS, N, E, S, W } from '../assets/road.js';
 import { createHouse, setHouseFacing, HOUSE_STAGES } from '../assets/house.js';
-import { createStation, stationFootprint, stationPlatform } from '../assets/station.js';
-import { createRail, PLATFORM_SHIFT } from '../assets/rail.js';
+import { createStation, stationFootprint } from '../assets/station.js';
+import { createRail } from '../assets/rail.js';
 import { randomTownName } from './townName.js';
 
 // createHouse's `facing` is in quarter turns: 0 → front faces +Z, 1 → +X, 2 → -Z, 3 → -X.
@@ -22,8 +22,7 @@ const jobKey = (x, z, part) => `${x},${z}:${part}`;
  *   one that is still there or one built next to it later
  * - new houses start as a foundation and are built up stage by stage
  * - a garage can be added to a house without one; it is built in its own stages
- * - a train station covers 4 tiles in a row and shows the town's name; straight
- *   track along its platform is shifted up against it
+ * - a train station covers 4 tiles in a row and shows the town's name
  * - bulldozing clears a tile (or a station's 4) and reconnects the roads around it
  */
 export class City {
@@ -72,7 +71,6 @@ export class City {
     if (!this.canPlaceRail(x, z)) return false;
     this.world.place(x, z, createRail(), 'rail');
     this.#refreshRailsAround(x, z);
-    this.#updateRailShifts();
     return true;
   }
 
@@ -148,7 +146,6 @@ export class City {
   placeStation(x, z, facing = 0) {
     if (!this.canPlaceStation(x, z, facing)) return false;
     this.world.placeArea(stationFootprint(x, z, facing), createStation({ name: this.townName, facing }), 'station');
-    this.#updateRailShifts();
     return true;
   }
 
@@ -174,7 +171,6 @@ export class City {
     if (!this.canBulldoze(x, z)) return false;
     const wasRoad = this.isRoad(x, z);
     const wasRail = this.isRail(x, z);
-    const wasStation = this.world.getTile(x, z).type === 'station';
     this.world.remove(x, z);
     this.construction.delete(jobKey(x, z, 'house'));
     this.construction.delete(jobKey(x, z, 'garage'));
@@ -183,7 +179,6 @@ export class City {
       this.#reorientHousesAround(x, z);
     }
     if (wasRail) this.#refreshRailsAround(x, z);
-    if (wasRail || wasStation) this.#updateRailShifts();
     return true;
   }
 
@@ -269,39 +264,6 @@ export class City {
 
   #refreshRoad(x, z) {
     if (this.isRoad(x, z)) this.world.place(x, z, createRoad(this.roadMask(x, z)), 'road');
-  }
-
-  /**
-   * Shifts the track beside each station toward its platform (see
-   * PLATFORM_SHIFT): fully along the middle two platform tiles, easing in and
-   * out over the end two. Only when all 4 are straight track along the
-   * platform; otherwise the track stays centered. Rebuilds rail tiles whose
-   * shift changed.
-   */
-  #updateRailShifts() {
-    const wanted = new Map(); // 'x,z' → shift
-    const seen = new Set();
-    for (const tile of this.world.tiles) {
-      if (tile.type !== 'station' || seen.has(tile.object)) continue;
-      seen.add(tile.object);
-      const { tiles, forward, normal } = stationPlatform(tile.area, tile.object.userData.facing);
-      const perpendicular = DIRECTIONS[(forward + 1) % 4].bit | DIRECTIONS[(forward + 3) % 4].bit;
-      const straight = ({ x, z }) => this.isRail(x, z) && !(this.roadMask(x, z, 'rail') & perpendicular);
-      if (!tiles.every(straight)) continue;
-      // Offsets at each tile's low and high end along the platform.
-      const profile = [[0, PLATFORM_SHIFT], [PLATFORM_SHIFT, PLATFORM_SHIFT], [PLATFORM_SHIFT, PLATFORM_SHIFT], [PLATFORM_SHIFT, 0]];
-      tiles.forEach(({ x, z }, i) => {
-        const key = `${x},${z}`;
-        if (!wanted.has(key)) wanted.set(key, { normal, from: profile[i][0], to: profile[i][1] });
-      });
-    }
-    const same = (a, b) => (!a && !b) || (a && b && a.normal.dx === b.normal.dx && a.normal.dz === b.normal.dz && a.from === b.from && a.to === b.to);
-    for (const tile of this.world.tiles) {
-      if (tile.type !== 'rail') continue;
-      const shift = wanted.get(`${tile.x},${tile.z}`) ?? null;
-      if (same(tile.object.userData.shift, shift)) continue;
-      this.world.place(tile.x, tile.z, createRail(this.roadMask(tile.x, tile.z, 'rail'), shift), 'rail');
-    }
   }
 
   #refreshRailsAround(x, z) {

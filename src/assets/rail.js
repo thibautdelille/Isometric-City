@@ -9,11 +9,6 @@ import { material, mesh } from './kit.js';
 //   - none, one, or two opposite neighbors: a straight track
 //   - two neighbors at a right angle: a quarter-circle curve
 //   - three or four: a straight through, plus a half track to the other side(s)
-//
-// Beside a station, a straight track is shifted sideways toward the platform
-// so trains stop right against it (see `shift` in createRail). It eases over
-// in an S-bend on the platform's end tiles, so it still meets the next tile
-// in the middle of their shared edge.
 
 export const GAUGE = 0.14; // distance between the rails
 const BALLAST_WIDTH = 0.3;
@@ -22,31 +17,6 @@ const SLEEPER = { length: 0.25, width: 0.035, height: 0.01 };
 const SLEEPERS_PER_TILE = 12; // spacing that divides 1, so the pattern continues across tiles
 const RAIL = { width: 0.012, height: 0.014 };
 const RAIL_Y = BALLAST_HEIGHT + SLEEPER.height; // bottom of the rails
-
-/**
- * How far the track moves toward a station platform: its edge is the tile
- * edge (0.5 from the middle), so a 0.26-wide train is left a 0.05 gap and the
- * ballast runs up to the platform wall.
- */
-export const PLATFORM_SHIFT = 0.32;
-
-/**
- * Centerline point of a shifted straight track, in tile coordinates (origin at
- * the tile center). `a` runs from -0.5 to 0.5 along the track's axis (+X, or
- * +Z when the shift is along X). shift: { normal: { dx, dz } toward the
- * platform, from, to: sideways offset at a = -0.5 and at a = 0.5 }, eased in
- * between (smoothstep) so the bend starts and ends straight.
- */
-export function shiftedPoint(shift, a) {
-  const alongX = shift.normal.dx === 0;
-  const u = a + 0.5;
-  const ease = u * u * (3 - 2 * u);
-  const offset = shift.from + (shift.to - shift.from) * ease;
-  return {
-    x: (alongX ? a : 0) + shift.normal.dx * offset,
-    z: (alongX ? 0 : a) + shift.normal.dz * offset,
-  };
-}
 
 const MAT = {
   ballast: () => material(0x8b8178),
@@ -96,49 +66,6 @@ function arcBand(cx, cz, r, w, theta0, theta1, height, y) {
 }
 
 /**
- * A flat band following a centerline ([{ x, z }]), `offset` to its side (the
- * left of the direction of travel) and `width` wide, `height` thick, bottom at y.
- */
-function band(points, offset, width, height, y) {
-  const outer = [];
-  const inner = [];
-  points.forEach((p, i) => {
-    const a = points[Math.max(0, i - 1)];
-    const b = points[Math.min(points.length - 1, i + 1)];
-    const len = Math.hypot(b.x - a.x, b.z - a.z);
-    const nx = -(b.z - a.z) / len;
-    const nz = (b.x - a.x) / len;
-    outer.push(new THREE.Vector2(p.x + nx * (offset + width / 2), p.z + nz * (offset + width / 2)));
-    inner.push(new THREE.Vector2(p.x + nx * (offset - width / 2), p.z + nz * (offset - width / 2)));
-  });
-  const shape = new THREE.Shape([...outer, ...inner.reverse()]);
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false, curveSegments: 1 });
-  geometry.rotateX(Math.PI / 2);
-  geometry.translate(0, y + height, 0);
-  return geometry;
-}
-
-/** Straight track shifted toward a platform (see shiftedPoint). */
-function shiftedStraight(parts, shift) {
-  const steps = 16;
-  const points = Array.from({ length: steps + 1 }, (_, i) => shiftedPoint(shift, -0.5 + i / steps));
-  parts.ballast.push(band(points, 0, BALLAST_WIDTH, BALLAST_HEIGHT, 0));
-  for (let i = 0; i < SLEEPERS_PER_TILE; i++) {
-    const a = (i + 0.5) / SLEEPERS_PER_TILE - 0.5;
-    const p = shiftedPoint(shift, a);
-    const ahead = shiftedPoint(shift, a + 0.01);
-    const behind = shiftedPoint(shift, a - 0.01);
-    const sleeper = new THREE.BoxGeometry(SLEEPER.width, SLEEPER.height, SLEEPER.length);
-    sleeper.rotateY(-Math.atan2(ahead.z - behind.z, ahead.x - behind.x)); // across the track
-    sleeper.translate(p.x, BALLAST_HEIGHT + SLEEPER.height / 2, p.z);
-    parts.sleepers.push(sleeper);
-  }
-  for (const side of [-1, 1]) {
-    parts.rails.push(band(points, (side * GAUGE) / 2, RAIL.width, RAIL.height, RAIL_Y));
-  }
-}
-
-/**
  * Quarter-circle track between the middles of two adjacent sides, around
  * the tile corner between them (radius 0.5).
  */
@@ -168,21 +95,17 @@ function curve(parts, a, b) {
 }
 
 /**
- * Creates a rail tile for the given connection mask. `shift` (see
- * shiftedPoint) moves a straight track sideways, beside a station platform.
- * Returns a THREE.Group whose origin is the tile center on the ground, with
- * `userData.shift` (null if none).
+ * Creates a rail tile for the given connection mask.
+ * Returns a THREE.Group whose origin is the tile center on the ground.
  */
-export function createRail(mask = 0, shift = null) {
+export function createRail(mask = 0) {
   const parts = { ballast: [], sleepers: [], rails: [] };
   const sides = DIRECTIONS.filter(({ bit }) => mask & bit);
   const has = (bit) => !!(mask & bit);
   const throughX = has(E) && has(W);
   const throughZ = has(N) && has(S);
 
-  if (shift) {
-    shiftedStraight(parts, shift);
-  } else if (sides.length === 2 && !throughX && !throughZ) {
+  if (sides.length === 2 && !throughX && !throughZ) {
     curve(parts, sides[0], sides[1]);
   } else if (sides.length <= 2) {
     // Isolated, dead end or straight: along the connected axis (X by default).
@@ -205,7 +128,6 @@ export function createRail(mask = 0, shift = null) {
 
   const rail = new THREE.Group();
   rail.name = 'rail';
-  rail.userData.shift = shift;
   rail.add(mesh(mergeGeometries(parts.ballast), MAT.ballast()));
   rail.add(mesh(mergeGeometries(parts.sleepers), MAT.sleeper()));
   rail.add(mesh(mergeGeometries(parts.rails), MAT.rail()));
