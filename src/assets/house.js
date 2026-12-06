@@ -1,9 +1,13 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // A suburban lot that fills one 1×1 tile: a house with an attached garage,
 // a driveway and a front path, a lawn with shrubs and a tree. The sidewalk
 // belongs to the road tile in front (see road.js), so corner lots get one on
 // both street sides.
+//
+// A lot is built in stages (HOUSE_STAGES): a foundation slab on dirt, then the
+// timber framing, then the finished house with its yard.
 //
 // Lot layout (local coordinates, origin at the tile center, front = +Z):
 //
@@ -55,6 +59,8 @@ const MAT = {
   shrub: () => material(0x3f7a3a),
   leaves: () => material(0x4c8a3f),
   trunk: () => material(0x6e4b32),
+  dirt: () => material(0xa58463),
+  wood: () => material(0xd9b27c),
 };
 
 function mesh(geometry, mat) {
@@ -147,11 +153,113 @@ function tree(x, z) {
   return group;
 }
 
+// --- Construction ------------------------------------------------------------
+
+/** Merges a group of meshes into one mesh, so a frame is one draw call. */
+function mergeInto(group, mat) {
+  group.updateMatrixWorld(true);
+  const geometries = [];
+  group.traverse((child) => {
+    if (child.isMesh) geometries.push(child.geometry.clone().applyMatrix4(child.matrixWorld));
+  });
+  return mesh(mergeGeometries(geometries), mat);
+}
+
+/** Evenly spaced positions across a span, including both ends. */
+function spread(length, spacing, inset) {
+  const n = Math.max(2, Math.round(length / spacing) + 1);
+  const from = -length / 2 + inset;
+  const step = (length - 2 * inset) / (n - 1);
+  return Array.from({ length: n }, (_, i) => from + i * step);
+}
+
+/**
+ * Timber frame matching gabledBuilding(): wall plates and studs, ceiling
+ * joists, rafters and a ridge beam. Ridge along local X, origin at the
+ * bottom center of the walls.
+ */
+function framedBuilding({ width, depth, wallHeight, pitch }) {
+  const parts = new THREE.Group();
+  const t = 0.014; // lumber thickness
+  const wood = MAT.wood();
+  const angle = THREE.MathUtils.degToRad(pitch);
+  const rise = (depth / 2) * Math.tan(angle);
+  const eave = 0.035;
+
+  // Bottom and top plates around all four walls.
+  for (const y of [0, wallHeight - t]) {
+    parts.add(box(width, t, t, wood, 0, y, depth / 2 - t / 2));
+    parts.add(box(width, t, t, wood, 0, y, -depth / 2 + t / 2));
+    parts.add(box(t, t, depth, wood, width / 2 - t / 2, y, 0));
+    parts.add(box(t, t, depth, wood, -width / 2 + t / 2, y, 0));
+  }
+
+  // Studs. The long walls own the corner studs; the short walls fill between.
+  const studH = wallHeight - 2 * t;
+  for (const x of spread(width, 0.07, t / 2)) {
+    parts.add(box(t, studH, t, wood, x, t, depth / 2 - t / 2));
+    parts.add(box(t, studH, t, wood, x, t, -depth / 2 + t / 2));
+  }
+  for (const z of spread(depth, 0.07, t / 2).slice(1, -1)) {
+    parts.add(box(t, studH, t, wood, width / 2 - t / 2, t, z));
+    parts.add(box(t, studH, t, wood, -width / 2 + t / 2, t, z));
+  }
+
+  // Roof trusses: a ceiling joist and two rafters meeting at the ridge.
+  const rafterLength = (depth / 2 + eave) / Math.cos(angle);
+  const ridge = new THREE.Vector3(0, wallHeight + rise, 0);
+  for (const x of spread(width, 0.09, t / 2)) {
+    parts.add(box(t, t, depth, wood, x, wallHeight, 0));
+    for (const side of [1, -1]) {
+      const rafter = mesh(new THREE.BoxGeometry(t, t, rafterLength), wood);
+      const down = new THREE.Vector3(0, -Math.sin(angle), side * Math.cos(angle));
+      rafter.rotation.x = side * angle;
+      rafter.position.copy(ridge).setX(x).addScaledVector(down, rafterLength / 2);
+      parts.add(rafter);
+    }
+  }
+  parts.add(box(width, t, t, wood, 0, wallHeight + rise - t / 2, 0));
+
+  return mergeInto(parts, wood);
+}
+
+/** Dirt ground for a lot under construction. */
+function addDirt(lot) {
+  const size = 1 - 2 * LAWN_INSET;
+  lot.add(box(size, 0.01, size, MAT.dirt()));
+}
+
+/** A stack of lumber in the front yard; `layers` sets its height. */
+function addLumberPile(lot, layers) {
+  const board = new THREE.BoxGeometry(0.2, 0.014, 0.024);
+  const pile = new THREE.Group();
+  for (let layer = 0; layer < layers; layer++) {
+    for (let i = 0; i < 3; i++) {
+      const m = mesh(board, MAT.wood());
+      m.position.set(0, 0.01 + 0.007 + layer * 0.014, (i - 1) * 0.028);
+      pile.add(m);
+    }
+  }
+  pile.position.set(-0.27, 0, 0.32);
+  pile.rotation.y = 0.15;
+  lot.add(pile);
+}
+
+/** Concrete slabs for the house and (if planned) the garage. */
+function addFoundations(lot, hasGarage) {
+  lot.add(box(HOUSE.width + 0.03, FOUNDATION, HOUSE.depth + 0.03, MAT.foundation(), HOUSE.x, 0, HOUSE.z));
+  if (hasGarage) {
+    // Extends 0.015 past the garage's outer and back walls, like the house's.
+    lot.add(box(GARAGE.width + 0.015, FOUNDATION, GARAGE.depth + 0.03, MAT.foundation(), GARAGE.x + 0.0075, 0, GARAGE.z));
+  }
+}
+
+// --- Finished house ----------------------------------------------------------
+
+const DOOR_X = HOUSE.x - 0.08;
+
 /** Attached garage on the house's +X side, with its driveway. */
 function addGarage(lot, wallMat, roofMat) {
-  // Extends 0.015 past the garage's outer and back walls, like the house's.
-  lot.add(box(GARAGE.width + 0.015, FOUNDATION, GARAGE.depth + 0.03, MAT.foundation(), GARAGE.x + 0.0075, 0, GARAGE.z));
-
   // Ridge runs front-to-back.
   const garage = gabledBuilding({
     width: GARAGE.depth, // ridge length
@@ -177,6 +285,81 @@ function addGarage(lot, wallMat, roofMat) {
   lot.add(box(0.19, 0.014, drivewayLength, MAT.concrete(), GARAGE.x, 0, FRONT_Z + drivewayLength / 2));
 }
 
+function buildFinished(lot, plan) {
+  const wallMat = material(plan.wallColor);
+  const roofMat = material(plan.roofColor);
+
+  // Ground: lawn and front path.
+  const lawnSize = 1 - 2 * LAWN_INSET;
+  lot.add(box(lawnSize, 0.01, lawnSize, MAT.lawn()));
+  const pathLength = LOT_FRONT - FRONT_Z;
+  lot.add(box(0.065, 0.013, pathLength, MAT.path(), DOOR_X, 0, FRONT_Z + pathLength / 2));
+
+  // House.
+  addFoundations(lot, plan.hasGarage);
+  const house = gabledBuilding({ ...HOUSE, wallMat, roofMat });
+  house.group.position.set(HOUSE.x, FOUNDATION, HOUSE.z);
+  lot.add(house.group);
+
+  const top = FOUNDATION + HOUSE.wallHeight;
+  lot.add(box(0.065, 0.2, 0.065, MAT.chimney(), HOUSE.x - HOUSE.width * 0.25, top, HOUSE.z - HOUSE.depth * 0.2));
+
+  // Door and windows. With a garage, the +X wall is covered, so no window there.
+  const doorH = 0.17;
+  lot.add(box(0.085, doorH, 0.016, MAT.door(), DOOR_X, FOUNDATION, FRONT_Z + 0.004));
+  const windowY = FOUNDATION + HOUSE.wallHeight * 0.58;
+  const backZ = HOUSE.z - HOUSE.depth / 2 - 0.004;
+  const leftX = HOUSE.x - HOUSE.width / 2 - 0.004;
+  lot.add(windowMesh(HOUSE.x + 0.1, windowY, FRONT_Z + 0.004));
+  lot.add(windowMesh(HOUSE.x - 0.11, windowY, backZ, Math.PI));
+  lot.add(windowMesh(HOUSE.x + 0.11, windowY, backZ, Math.PI));
+  lot.add(windowMesh(leftX, windowY, HOUSE.z, -Math.PI / 2));
+
+  if (plan.hasGarage) {
+    addGarage(lot, wallMat, roofMat);
+  } else {
+    const rightX = HOUSE.x + HOUSE.width / 2 + 0.004;
+    lot.add(windowMesh(rightX, windowY, HOUSE.z, Math.PI / 2));
+  }
+
+  // Front yard.
+  const shrubZ = FRONT_Z + 0.05;
+  lot.add(shrub(DOOR_X - 0.1, shrubZ));
+  lot.add(shrub(DOOR_X + 0.09, shrubZ, 0.036));
+  lot.add(tree(-0.38, 0.28));
+}
+
+function buildFoundation(lot, plan) {
+  addDirt(lot);
+  addFoundations(lot, plan.hasGarage);
+  addLumberPile(lot, 4);
+}
+
+function buildFraming(lot, plan) {
+  addDirt(lot);
+  addFoundations(lot, plan.hasGarage);
+
+  const house = framedBuilding(HOUSE);
+  house.position.set(HOUSE.x, FOUNDATION, HOUSE.z);
+  lot.add(house);
+
+  if (plan.hasGarage) {
+    const garage = framedBuilding({ width: GARAGE.depth, depth: GARAGE.width, wallHeight: GARAGE.wallHeight, pitch: GARAGE.pitch });
+    garage.rotation.y = Math.PI / 2;
+    garage.position.set(GARAGE.x, FOUNDATION, GARAGE.z);
+    lot.add(garage);
+  }
+
+  addLumberPile(lot, 2);
+}
+
+// --- Public API ----------------------------------------------------------------
+
+/** Construction stages, in order. */
+export const HOUSE_STAGES = ['foundation', 'framing', 'complete'];
+
+const BUILDERS = { foundation: buildFoundation, framing: buildFraming, complete: buildFinished };
+
 /**
  * Turns a house lot to face a direction, in quarter turns:
  * 0 → front (door and driveway) faces +Z, 1 → +X, 2 → -Z, 3 → -X.
@@ -191,58 +374,27 @@ const GARAGE_CHANCE = 0.6;
 
 /**
  * Creates a house lot. Options:
- * - `rng`: random function, to make the result deterministic
+ * - `stage`: 'foundation', 'framing' or 'complete' (default)
+ * - `plan`: { wallColor, roofColor, hasGarage } from an earlier stage of the
+ *   same lot, so it keeps its look as it is built; picked at random if omitted
+ * - `garage`: whether a new plan has a garage and driveway (random by default)
  * - `facing`: 0–3 quarter turns, which side the street is on (random by default)
- * - `garage`: whether the lot has a garage and driveway (random by default)
- * Returns a THREE.Group whose origin is the tile center on the ground.
+ * - `rng`: random function, to make the result deterministic
+ * Returns a THREE.Group whose origin is the tile center on the ground, with
+ * `userData` { plan, stage, facing }.
  */
-export function createHouse({ rng = Math.random, facing, garage } = {}) {
-  const wallMat = material(pick(WALL_COLORS, rng));
-  const roofMat = material(pick(ROOF_COLORS, rng));
-  const hasGarage = garage ?? rng() < GARAGE_CHANCE;
+export function createHouse({ rng = Math.random, facing, garage, stage = 'complete', plan } = {}) {
+  plan ??= {
+    wallColor: pick(WALL_COLORS, rng),
+    roofColor: pick(ROOF_COLORS, rng),
+    hasGarage: garage ?? rng() < GARAGE_CHANCE,
+  };
   const lot = new THREE.Group();
-  lot.name = hasGarage ? 'house-with-garage' : 'house';
+  lot.name = `house-${stage}`;
+  lot.userData.plan = plan;
+  lot.userData.stage = stage;
 
-  // --- Ground layer: lawn and front path -------------------------------------
-  const lawnSize = 1 - 2 * LAWN_INSET;
-  lot.add(box(lawnSize, 0.01, lawnSize, MAT.lawn()));
-
-  const doorX = HOUSE.x - 0.08;
-  const pathLength = LOT_FRONT - FRONT_Z;
-  lot.add(box(0.065, 0.013, pathLength, MAT.path(), doorX, 0, FRONT_Z + pathLength / 2));
-
-  // --- House ------------------------------------------------------------------
-  lot.add(box(HOUSE.width + 0.03, FOUNDATION, HOUSE.depth + 0.03, MAT.foundation(), HOUSE.x, 0, HOUSE.z));
-  const house = gabledBuilding({ ...HOUSE, wallMat, roofMat });
-  house.group.position.set(HOUSE.x, FOUNDATION, HOUSE.z);
-  lot.add(house.group);
-
-  const top = FOUNDATION + HOUSE.wallHeight;
-  lot.add(box(0.065, 0.2, 0.065, MAT.chimney(), HOUSE.x - HOUSE.width * 0.25, top, HOUSE.z - HOUSE.depth * 0.2));
-
-  // Door and windows. With a garage, the +X wall is covered, so no window there.
-  const doorH = 0.17;
-  lot.add(box(0.085, doorH, 0.016, MAT.door(), doorX, FOUNDATION, FRONT_Z + 0.004));
-  const windowY = FOUNDATION + HOUSE.wallHeight * 0.58;
-  const backZ = HOUSE.z - HOUSE.depth / 2 - 0.004;
-  const leftX = HOUSE.x - HOUSE.width / 2 - 0.004;
-  lot.add(windowMesh(HOUSE.x + 0.1, windowY, FRONT_Z + 0.004));
-  lot.add(windowMesh(HOUSE.x - 0.11, windowY, backZ, Math.PI));
-  lot.add(windowMesh(HOUSE.x + 0.11, windowY, backZ, Math.PI));
-  lot.add(windowMesh(leftX, windowY, HOUSE.z, -Math.PI / 2));
-
-  if (hasGarage) {
-    addGarage(lot, wallMat, roofMat);
-  } else {
-    const rightX = HOUSE.x + HOUSE.width / 2 + 0.004;
-    lot.add(windowMesh(rightX, windowY, HOUSE.z, Math.PI / 2));
-  }
-
-  // --- Front yard -------------------------------------------------------------
-  const shrubZ = FRONT_Z + 0.05;
-  lot.add(shrub(doorX - 0.1, shrubZ));
-  lot.add(shrub(doorX + 0.09, shrubZ, 0.036));
-  lot.add(tree(-0.38, 0.28));
+  BUILDERS[stage](lot, plan);
 
   setHouseFacing(lot, facing ?? Math.floor(rng() * 4));
   return lot;

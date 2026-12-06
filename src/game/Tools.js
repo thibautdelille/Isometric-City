@@ -102,8 +102,10 @@ export class Tools {
     this.cursor.moveTo(tile.x, tile.z);
     const ok = this.#canApply(tile);
     this.cursor.setColor(!ok ? CURSOR_COLORS.blocked : this.tool === 'bulldoze' ? CURSOR_COLORS.demolish : CURSOR_COLORS.ok);
-    const type = this.world.getTile(tile.x, tile.z).type;
-    this.tileInfo.textContent = `Tile: ${tile.x}, ${tile.z} · ${type}`;
+    const { type, object } = this.world.getTile(tile.x, tile.z);
+    const stage = object?.userData.stage;
+    const label = stage && stage !== 'complete' ? `${type} (${stage})` : type;
+    this.tileInfo.textContent = `Tile: ${tile.x}, ${tile.z} · ${label}`;
   }
 
   #showRoadPreview(tiles) {

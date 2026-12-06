@@ -61,7 +61,10 @@ window.addEventListener('resize', () => {
 
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
-  iso.update(clock.getDelta());
+  // Cap the step so a backgrounded tab doesn't finish all construction at once.
+  const dt = Math.min(clock.getDelta(), 0.1);
+  iso.update(dt);
+  city.update(dt);
   sun.update(iso);
   renderer.render(scene, iso.camera);
 });

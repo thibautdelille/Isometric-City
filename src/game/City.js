@@ -1,8 +1,13 @@
 import { createRoad, DIRECTIONS, N, E, S, W } from '../assets/road.js';
-import { createHouse, setHouseFacing } from '../assets/house.js';
+import { createHouse, setHouseFacing, HOUSE_STAGES } from '../assets/house.js';
 
 // createHouse's `facing` is in quarter turns: 0 → front faces +Z, 1 → +X, 2 → -Z, 3 → -X.
 const FACING_FOR_ROAD = { [S]: 0, [E]: 1, [N]: 2, [W]: 3 };
+
+// Seconds each construction stage lasts before the next one, before the
+// random spread below and City.constructionSpeed are applied.
+const STAGE_SECONDS = { foundation: 4, framing: 5 };
+const STAGE_SPREAD = [0.75, 1.5];
 
 /**
  * Building rules on top of the World grid:
@@ -10,12 +15,23 @@ const FACING_FOR_ROAD = { [S]: 0, [E]: 1, [N]: 2, [W]: 3 };
  * - houses need a road next to them and face it
  * - a house whose road is gone turns to face another adjacent road, either
  *   one that is still there or one built next to it later
+ * - new houses start as a foundation and are built up stage by stage
  * - bulldozing clears a tile and reconnects the roads around it
  */
 export class City {
   constructor(world, { rng = Math.random } = {}) {
     this.world = world;
     this.rng = rng;
+    this.constructionSpeed = 1; // 0 pauses construction
+    this.construction = new Map(); // 'x,z' → { x, z, remaining }
+  }
+
+  /** Advances construction. Call once per frame with the frame time in seconds. */
+  update(dt) {
+    for (const job of this.construction.values()) {
+      job.remaining -= dt * this.constructionSpeed;
+      if (job.remaining <= 0) this.#advanceConstruction(job);
+    }
   }
 
   isRoad(x, z) {
@@ -51,11 +67,16 @@ export class City {
     return this.isEmpty(x, z) && this.roadMask(x, z) !== 0;
   }
 
-  /** Places a house facing an adjacent road (a random one if there are several). */
+  /**
+   * Places a house facing an adjacent road (a random one if there are several).
+   * It starts as a foundation unless `options.stage` says otherwise.
+   */
   placeHouse(x, z, options = {}) {
     if (!this.canPlaceHouse(x, z)) return false;
     const facing = this.#pickRoadFacing(x, z);
-    this.world.place(x, z, createHouse({ rng: this.rng, ...options, facing }), 'house');
+    const stage = options.stage ?? HOUSE_STAGES[0];
+    this.world.place(x, z, createHouse({ rng: this.rng, ...options, stage, facing }), 'house');
+    this.#scheduleNextStage(x, z, stage);
     return true;
   }
 
@@ -68,6 +89,7 @@ export class City {
     if (!this.canBulldoze(x, z)) return false;
     const wasRoad = this.isRoad(x, z);
     this.world.remove(x, z);
+    this.construction.delete(`${x},${z}`);
     if (wasRoad) {
       this.#refreshRoadsAround(x, z);
       this.#reorientHousesAround(x, z);
@@ -76,6 +98,30 @@ export class City {
   }
 
   // ---------------------------------------------------------------------------
+
+  #scheduleNextStage(x, z, stage) {
+    const key = `${x},${z}`;
+    const seconds = STAGE_SECONDS[stage];
+    if (seconds === undefined) {
+      this.construction.delete(key); // complete
+      return;
+    }
+    const [lo, hi] = STAGE_SPREAD;
+    this.construction.set(key, { x, z, remaining: seconds * (lo + this.rng() * (hi - lo)) });
+  }
+
+  /** Rebuilds the house at the next stage, keeping its plan and facing. */
+  #advanceConstruction({ x, z }) {
+    const current = this.world.getTile(x, z)?.object;
+    if (!current?.userData.plan) {
+      this.construction.delete(`${x},${z}`);
+      return;
+    }
+    const { plan, stage, facing } = current.userData;
+    const next = HOUSE_STAGES[HOUSE_STAGES.indexOf(stage) + 1];
+    this.world.place(x, z, createHouse({ plan, stage: next, facing }), 'house');
+    this.#scheduleNextStage(x, z, next);
+  }
 
   /** A facing toward one of the adjacent roads (random if several), or null if none. */
   #pickRoadFacing(x, z) {
