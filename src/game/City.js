@@ -2,6 +2,7 @@ import { createRoad, DIRECTIONS, N, E, S, W } from '../assets/road.js';
 import { createHouse, setHouseFacing, HOUSE_STAGES } from '../assets/house.js';
 import { createStation, stationFootprint } from '../assets/station.js';
 import { createRail } from '../assets/rail.js';
+import { createBuilding } from '../assets/building.js';
 import { randomTownName } from './townName.js';
 
 // createHouse's `facing` is in quarter turns: 0 → front faces +Z, 1 → +X, 2 → -Z, 3 → -X.
@@ -22,6 +23,7 @@ const jobKey = (x, z, part) => `${x},${z}:${part}`;
  *   one that is still there or one built next to it later
  * - new houses start as a foundation and are built up stage by stage
  * - a garage can be added to a house without one; it is built in its own stages
+ * - buildings, like houses, need a road next to them and face it; they can have any number of floors
  * - a train station covers 4 tiles in a row and shows the town's name
  * - bulldozing clears a tile (or a station's 4) and reconnects the roads around it
  */
@@ -119,6 +121,30 @@ export class City {
     const stage = options.stage ?? HOUSE_STAGES[0];
     this.#placeLot(x, z, createHouse({ rng: this.rng, ...options, stage, facing }));
     this.#scheduleNextStage(x, z, 'house', stage);
+    return true;
+  }
+
+  canPlaceBuilding(x, z) {
+    return this.canPlaceHouse(x, z);
+  }
+
+  /** Places a building facing an adjacent road, with `options.floors` floors (3 to 6 at random by default). */
+  placeBuilding(x, z, options = {}) {
+    if (!this.canPlaceBuilding(x, z)) return false;
+    const floors = options.floors ?? 3 + Math.floor(this.rng() * 4);
+    const facing = this.#pickRoadFacing(x, z);
+    this.world.place(x, z, createBuilding({ floors, facing, rng: this.rng }), 'building');
+    return true;
+  }
+
+  /** Rebuilds the building at (x, z) with this many floors (at least 1), keeping its look. */
+  setBuildingFloors(x, z, floors) {
+    const tile = this.world.getTile(x, z);
+    if (tile?.type !== 'building') return false;
+    const { plan, facing } = tile.object.userData;
+    floors = Math.max(1, Math.round(floors));
+    if (!Number.isFinite(floors) || floors === plan.floors) return false;
+    this.world.place(x, z, createBuilding({ plan: { ...plan, floors }, facing }), 'building');
     return true;
   }
 
@@ -235,7 +261,7 @@ export class City {
    */
   #reorientHouse(x, z) {
     const tile = this.world.getTile(x, z);
-    if (tile?.type !== 'house') return;
+    if (tile?.type !== 'house' && tile?.type !== 'building') return;
     const { dx, dz } = DIRECTIONS.find(({ bit }) => FACING_FOR_ROAD[bit] === tile.object.userData.facing);
     if (!this.isRoad(x + dx, z + dz)) {
       const facing = this.#pickRoadFacing(x, z);

@@ -7,8 +7,9 @@ export const TOOLS = [
   { id: 'road', label: 'Road', key: 'Digit2' },
   { id: 'rail', label: 'Rail', key: 'Digit3' },
   { id: 'house', label: 'House', key: 'Digit4' },
-  { id: 'station', label: 'Station', key: 'Digit5' },
-  { id: 'bulldoze', label: 'Bulldoze', key: 'Digit6' },
+  { id: 'building', label: 'Building', key: 'Digit5' },
+  { id: 'station', label: 'Station', key: 'Digit6' },
+  { id: 'bulldoze', label: 'Bulldoze', key: 'Digit7' },
 ];
 
 /**
@@ -34,6 +35,7 @@ function lPath(a, b) {
  * - Road: drag to lay an L-shaped road, shown as a preview until release
  * - Rail: the same, for railway track
  * - House: click next to a road
+ * - Building: click next to a road; its floors are changed from its card
  * - Station: click to place a 4-tile train station; R turns it a quarter turn
  * - Bulldoze: click or drag over tiles to clear them
  */
@@ -100,6 +102,7 @@ export class Tools {
       case 'road': return this.city.canPlaceRoad(x, z) || this.city.isRoad(x, z);
       case 'rail': return this.city.canPlaceRail(x, z) || this.city.isRail(x, z);
       case 'house': return this.city.canPlaceHouse(x, z);
+      case 'building': return this.city.canPlaceBuilding(x, z);
       case 'station': return this.city.canPlaceStation(x, z, this.stationFacing);
       case 'bulldoze': return this.city.canBulldoze(x, z);
       default: return false;
@@ -205,6 +208,8 @@ export class Tools {
 
       if (this.tool === 'house') {
         this.city.placeHouse(tile.x, tile.z);
+      } else if (this.tool === 'building') {
+        this.city.placeBuilding(tile.x, tile.z);
       } else if (this.tool === 'station') {
         this.city.placeStation(tile.x, tile.z, this.stationFacing);
       } else if (this.tool === 'road' || this.tool === 'rail') {

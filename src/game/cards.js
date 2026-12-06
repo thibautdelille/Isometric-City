@@ -2,6 +2,7 @@
 // the Select tool. Add a field or an action below and it shows up on the card.
 // There is one card per clickable part of a lot: 'house', 'garage',
 // 'garage-slot' (the empty spot next to a house that has no garage) and 'car';
+// one for a building, 'building' (its plan is { floors, wallColor, trimColor });
 // and one for a train station, 'station' (its lot is the station, with
 // userData { name, facing }, and it has no plan).
 //
@@ -89,6 +90,27 @@ export const CARDS = {
     actions: [
       { label: 'View house', onClick: () => ctx.select('house') },
       ctx.plan.hasGarage && { label: 'View garage', onClick: () => ctx.select('garage') },
+    ],
+  }),
+
+  building: (ctx) => ({
+    title: `${ctx.plan.floors}-floor building`,
+    subtitle: `Lot ${ctx.x}, ${ctx.z}`,
+    fields: [
+      { label: 'Floors', value: String(ctx.plan.floors) },
+      { label: 'Faces', value: () => STREET_SIDES[ctx.lot.userData.facing] },
+    ],
+    actions: [
+      { label: 'Add floor', variant: 'primary', onClick: () => ctx.city.setBuildingFloors(ctx.x, ctx.z, ctx.plan.floors + 1) },
+      ctx.plan.floors > 1 && { label: 'Remove floor', onClick: () => ctx.city.setBuildingFloors(ctx.x, ctx.z, ctx.plan.floors - 1) },
+      {
+        label: 'Set floors…',
+        onClick: () => {
+          const answer = window.prompt('Number of floors', String(ctx.plan.floors));
+          if (answer) ctx.city.setBuildingFloors(ctx.x, ctx.z, Number(answer));
+        },
+      },
+      { label: 'Bulldoze', variant: 'danger', onClick: () => ctx.city.bulldoze(ctx.x, ctx.z) },
     ],
   }),
 

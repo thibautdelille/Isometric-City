@@ -9,13 +9,14 @@ npm run dev
 
 ## Controls
 
-- **1–6** or the toolbar: Select, Road, Rail, House, Station, Bulldoze
-- **Select**: click a house, a garage, a car or a station to open its card; click empty ground or press Esc to close it. On a house without a garage, hovering the empty spot beside it shows a see-through garage; click it and choose **Build garage** to add one, built in its own stages while the house stays as it is
+- **1–7** or the toolbar: Select, Road, Rail, House, Building, Station, Bulldoze
+- **Select**: click a house, a garage, a car, a building or a station to open its card; click empty ground or press Esc to close it. On a house without a garage, hovering the empty spot beside it shows a see-through garage; click it and choose **Build garage** to add one, built in its own stages while the house stays as it is
 - **Road**: left-drag to lay a road (L-shaped, previewed until you release)
 - **Rail**: the same for railway track; rails connect to neighboring rails with straights, curves and junctions
 - **House**: click an empty tile next to a road; the house faces that road and is built in stages (foundation, framing, complete) over about 10 seconds. A house whose road is bulldozed turns to another adjacent road, or to the next road built beside it
-- **Station**: click to place a train station on 4 empty tiles in a row (the tile under the pointer is the second); **R** turns it a quarter turn. Its platform runs along the back edge: lay rails along that side so trains stop at it.
-- **Trains**: a station with rails along its whole platform gets a train, starting there. Trains follow the track (straight on at junctions, around curves), stop at every station they pass with their middle at the station's middle, wait 4 seconds, and turn around at the end of a line. Bulldozing track under a train removes it; its station gets a new one once the track is back Its platform boards show the town's name (random at start; **Rename town** on the station's card changes it)
+- **Building**: click an empty tile next to a road to put up a city building of 3 to 6 floors, facing the road. Its card changes the number of floors: **Add floor**, **Remove floor** or **Set floors…** (any number, at least 1). Like houses, it turns to another road if its own is bulldozed
+- **Station**: click to place a train station on 4 empty tiles in a row (the tile under the pointer is the second); **R** turns it a quarter turn. Its platform runs along the back edge: lay rails along that side so trains stop at it. Its platform boards show the town's name (random at start; **Rename town** on the station's card changes it)
+- **Trains**: a station with rails along its whole platform gets a train, starting there. Trains follow the track (straight on at junctions, around curves), stop at every station they pass with their middle at the station's middle, wait 4 seconds, and turn around at the end of a line. Bulldozing track under a train removes it; its station gets a new one once the track is back
 - **Bulldoze**: click or drag to clear tiles (any tile of a station removes all 4)
 - **Right / middle drag**, **Space + left drag** or **WASD / arrows**: pan
 - **Wheel**: zoom toward the cursor
@@ -26,19 +27,20 @@ npm run dev
 
 - `src/core/IsoCamera.js`: orthographic camera at the isometric angle, with pan, zoom and rotation
 - `src/core/Sun.js`: directional light whose shadow area follows the camera
-- `src/world/World.js`: 64×64 tile grid. Tile `(x, z)` covers `[x, x+1] × [z, z+1]` and has a `type` (`grass`, `road`, `rail`, `house`, `station`). `world.place(x, z, object3d, type)` and `world.remove(x, z)` set its contents; `world.placeArea(tiles, object3d, type)` puts one object over several tiles.
+- `src/world/World.js`: 64×64 tile grid. Tile `(x, z)` covers `[x, x+1] × [z, z+1]` and has a `type` (`grass`, `road`, `rail`, `house`, `building`, `station`). `world.place(x, z, object3d, type)` and `world.remove(x, z)` set its contents; `world.placeArea(tiles, object3d, type)` puts one object over several tiles.
 - `src/world/TileCursor.js`: hover highlight (white = OK, red = not allowed, orange = bulldoze)
-- `src/game/City.js`: building rules: roads connect to neighbors, houses need an adjacent road and face it (and turn to a new road if theirs is removed), houses are built stage by stage (`city.constructionSpeed`, 0 pauses), `city.buildGarage(x, z)` adds a garage to a house without one, `city.placeRail(x, z)`, `city.placeStation(x, z, facing)` and `city.renameTown(name)` (`city.townName`), bulldozing reconnects roads
+- `src/game/City.js`: building rules: roads connect to neighbors, houses and buildings need an adjacent road and face it (and turn to a new road if theirs is removed), houses are built stage by stage (`city.constructionSpeed`, 0 pauses), `city.buildGarage(x, z)` adds a garage to a house without one, `city.placeBuilding(x, z, { floors })` and `city.setBuildingFloors(x, z, floors)`, `city.placeRail(x, z)`, `city.placeStation(x, z, facing)` and `city.renameTown(name)` (`city.townName`), bulldozing reconnects roads
 - `src/game/Tools.js`: toolbar, mouse handling, the road preview and the see-through station preview
 - `src/game/Trains.js`: trains: spawning at stations, following the track, braking for stations and line ends, reversing. `game.trains.paused = true` freezes them
 - `src/game/townName.js`: random town names
-- `src/game/cards.js`: **what the building cards show**: fields (static or live) and action buttons for `house`, `garage`, `garage-slot` (the empty garage spot), `car`, `station` and `parked-car` (a car in a station parking lot). Edit this to add content and actions
+- `src/game/cards.js`: **what the building cards show**: fields (static or live) and action buttons for `house`, `garage`, `garage-slot` (the empty garage spot), `car`, `building`, `station` and `parked-car` (a car in a station parking lot). Edit this to add content and actions
 - `src/game/Selection.js`: picks the house, garage, empty garage spot or car under the mouse (skipping hidden street cars), shows the ghost garage on a hovered spot, draws the hover/selection outlines, keeps the card pinned to the building
 - `src/ui/Card.js`: the card's DOM (title, fields, actions) and positioning
 - `src/assets/road.js`: `createRoad(mask)`, a road tile drawn from which neighbors are roads (straight, bend, T, crossing, dead end). Sidewalks belong to road tiles: every side that does not continue into another road gets one, and corners wrap around blocks
 - `src/assets/kit.js`: shared building blocks (cached materials, boxes, gabled buildings, windows)
 - `src/assets/rail.js`: `createRail(mask)`, a rail tile (ballast, sleepers, rails) drawn from which neighbors are rails: straight, quarter-circle curve, junction or crossing
 - `src/assets/station.js`: `createStation({ name, facing })`, a 4×1 station without track: platform with canopy and benches along the back edge, station building with a clock, a forecourt with lamps on the street side, a parking lot with a few parked cars at each end, and name boards on the platform; `stationFootprint(x, z, facing)` gives its tiles
+- `src/assets/building.js`: `createBuilding({ plan, floors, facing, rng })`, a one-tile building with any number of floors: a lobby with a glass storefront, identical upper floors (each floor's windows merged into one mesh, so tall towers stay cheap) and a flat roof with a parapet and rooftop equipment; `plan` keeps its colors when floors change. `buildingHeight(floors)` gives its height
 - `src/assets/train.js`: `createTrainCar({ cab })`, a commuter train car (a cab with a sloped nose, or a middle car with a pantograph)
 - `src/assets/car.js`: `createCar({ type, color })`, a low-poly `suv`, `pickup` or `van`; `pickCar(rng)` picks a random type and color. Every lot has one: parked nose-in on a finished driveway, otherwise at the curb of the street in front (hidden if there's no road there)
 - `src/assets/house.js`: `createHouse({ stage, garageStage, plan, rng, facing, garage })`, a house lot (house, front yard, and optionally a garage with driveway) with random colors. `stage` is `foundation` (slab on dirt, lumber pile), `framing` (timber frame) or `complete`; `garageStage` lets a garage added later be at its own stage; `plan` keeps a lot's colors and garage across stages. `facing` is 0–3 quarter turns; `facing` and `garage` are random if omitted (60% get a garage)
