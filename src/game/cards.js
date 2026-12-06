@@ -52,6 +52,7 @@ export const CARDS = {
       { label: 'Status', value: status(ctx, 'house') },
       { label: 'Faces', value: () => STREET_SIDES[ctx.lot.userData.facing] },
       { label: 'Garage', value: ctx.plan.hasGarage ? 'Yes' : 'No' },
+      ctx.plan.car && { label: 'Car', value: CAR_LABELS[ctx.plan.car.type] },
     ],
     actions: [
       ctx.plan.hasGarage

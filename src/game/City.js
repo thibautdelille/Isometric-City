@@ -97,7 +97,7 @@ export class City {
     if (!this.canPlaceHouse(x, z)) return false;
     const facing = this.#pickRoadFacing(x, z);
     const stage = options.stage ?? HOUSE_STAGES[0];
-    this.world.place(x, z, createHouse({ rng: this.rng, ...options, stage, facing }), 'house');
+    this.#placeLot(x, z, createHouse({ rng: this.rng, ...options, stage, facing }));
     this.#scheduleNextStage(x, z, 'house', stage);
     return true;
   }
@@ -112,7 +112,7 @@ export class City {
     if (!this.canBuildGarage(x, z)) return false;
     const { plan, stage, facing } = this.world.getTile(x, z).object.userData;
     const newPlan = { ...plan, hasGarage: true, garageWithHouse: false };
-    this.world.place(x, z, createHouse({ plan: newPlan, stage, garageStage: HOUSE_STAGES[0], facing }), 'house');
+    this.#placeLot(x, z, createHouse({ plan: newPlan, stage, garageStage: HOUSE_STAGES[0], facing }));
     this.#scheduleNextStage(x, z, 'garage', HOUSE_STAGES[0]);
     return true;
   }
@@ -166,10 +166,10 @@ export class City {
     if (part === 'house') {
       next = after(stage);
       const nextGarage = plan.garageWithHouse ? next : garageStage;
-      this.world.place(x, z, createHouse({ plan, stage: next, garageStage: nextGarage, facing }), 'house');
+      this.#placeLot(x, z, createHouse({ plan, stage: next, garageStage: nextGarage, facing }));
     } else {
       next = after(garageStage);
-      this.world.place(x, z, createHouse({ plan, stage, garageStage: next, facing }), 'house');
+      this.#placeLot(x, z, createHouse({ plan, stage, garageStage: next, facing }));
     }
     this.#scheduleNextStage(x, z, part, next);
   }
@@ -190,9 +190,25 @@ export class City {
     const tile = this.world.getTile(x, z);
     if (tile?.type !== 'house') return;
     const { dx, dz } = DIRECTIONS.find(({ bit }) => FACING_FOR_ROAD[bit] === tile.object.userData.facing);
-    if (this.isRoad(x + dx, z + dz)) return;
-    const facing = this.#pickRoadFacing(x, z);
-    if (facing !== null) setHouseFacing(tile.object, facing);
+    if (!this.isRoad(x + dx, z + dz)) {
+      const facing = this.#pickRoadFacing(x, z);
+      if (facing !== null) setHouseFacing(tile.object, facing);
+    }
+    this.#updateStreetCar(x, z);
+  }
+
+  /** Places a house lot and parks its street car only if there's a road to park on. */
+  #placeLot(x, z, lot) {
+    this.world.place(x, z, lot, 'house');
+    this.#updateStreetCar(x, z);
+  }
+
+  /** Shows the car parked in front of the house at (x, z) only if a road is there. */
+  #updateStreetCar(x, z) {
+    const { streetCar, facing } = this.world.getTile(x, z).object.userData;
+    if (!streetCar) return;
+    const { dx, dz } = DIRECTIONS.find(({ bit }) => FACING_FOR_ROAD[bit] === facing);
+    streetCar.visible = this.isRoad(x + dx, z + dz);
   }
 
   #reorientHousesAround(x, z) {

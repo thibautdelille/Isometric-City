@@ -275,6 +275,10 @@ function atGarageSpot(object) {
 }
 
 const DOOR_X = HOUSE.x - 0.08;
+
+// Curbside spot on the road tile in front: past its 0.09 sidewalk and curb,
+// half a car width (0.07) into the lane, on the asphalt (0.012 high).
+const STREET_PARKING = { x: 0.02, y: 0.012, z: LOT_FRONT + 0.09 + 0.01 + 0.07 };
 const WINDOW_Y = FOUNDATION + HOUSE.wallHeight * 0.58;
 
 // --- Parts, by stage ------------------------------------------------------------
@@ -349,6 +353,25 @@ function buildGarageSlot(part) {
 }
 
 /**
+ * Parks the lot's car: nose-in on the driveway if there is one, otherwise at
+ * the curb of the street in front (on the road tile, past the sidewalk),
+ * parallel to it on the right-hand side. A street car is kept in
+ * lot.userData.streetCar so City can hide it when there is no road in front.
+ */
+function parkCar(lot, spec, onDriveway) {
+  const car = createCar(spec);
+  if (onDriveway) {
+    car.rotation.y = Math.PI; // toward the garage door
+    car.position.set(GARAGE.x, 0.014, FRONT_Z + (LOT_FRONT - FRONT_Z) * 0.54);
+  } else {
+    car.rotation.y = -Math.PI / 2; // nose toward -X
+    car.position.set(STREET_PARKING.x, STREET_PARKING.y, STREET_PARKING.z);
+    lot.userData.streetCar = car;
+  }
+  lot.add(car);
+}
+
+/**
  * Builds a whole lot. The house and the garage each have their own stage, so
  * a garage can be added to a finished house and built on its own.
  */
@@ -367,17 +390,11 @@ function buildLot(lot, plan, stage, garageStage) {
 
   buildHouse(addPart(lot, 'house'), stage, plan);
 
+  const hasDriveway = plan.hasGarage && garageStage === 'complete';
   if (plan.hasGarage) {
     buildGarage(addPart(lot, 'garage'), garageStage, plan);
-    if (garageStage === 'complete') {
+    if (hasDriveway) {
       lot.add(box(0.19, 0.014, pathLength, MAT.concrete(), GARAGE.x, 0, FRONT_Z + pathLength / 2));
-      if (plan.car) {
-        // Parked nose-in, toward the garage door.
-        const car = createCar(plan.car);
-        car.rotation.y = Math.PI;
-        car.position.set(GARAGE.x, 0.014, FRONT_Z + pathLength * 0.54);
-        lot.add(car);
-      }
     } else if (houseDone) {
       // Dug-up patch of lawn around a garage being added to a finished house.
       lot.add(box(GARAGE.width + 0.06, 0.011, GARAGE.depth + pathLength, MAT.dirt(), GARAGE.x, 0, GARAGE.z + pathLength / 2));
@@ -392,6 +409,8 @@ function buildLot(lot, plan, stage, garageStage) {
     lot.add(shrub(DOOR_X + 0.09, shrubZ, 0.036));
     lot.add(tree(-0.38, 0.28));
   }
+
+  if (plan.car) parkCar(lot, plan.car, hasDriveway);
 
   // Lumber while anything is being built: a bigger pile while pouring slabs.
   const building = [stage, plan.hasGarage ? garageStage : 'complete'].filter((s) => s !== 'complete');
@@ -440,13 +459,15 @@ const GARAGE_CHANCE = 0.6;
  *   earlier version of the same lot, so it keeps its look as it is built; picked
  *   at random if omitted. garageWithHouse means the garage is built along with
  *   the house rather than added later. car is { type, color } (see car.js),
- *   parked in the driveway once the garage is finished; a lot with a garage
- *   and no car yet gets a random one.
+ *   parked in the driveway once the garage is finished, at the curb in front
+ *   otherwise; a plan without one gets a random car.
  * - `garage`: whether a new plan has a garage and driveway (random by default)
  * - `facing`: 0–3 quarter turns, which side the street is on (random by default)
  * - `rng`: random function, to make the result deterministic
  * Returns a THREE.Group whose origin is the tile center on the ground, with
- * `userData` { plan, stage, garageStage, facing }.
+ * `userData` { plan, stage, garageStage, facing, streetCar }. streetCar is the
+ * car parked on the street in front, if it isn't on the driveway; it stands on
+ * the next tile, so hide it when that tile is not a road.
  */
 export function createHouse({ rng = Math.random, facing, garage, stage = 'complete', garageStage, plan } = {}) {
   if (!plan) {
@@ -456,7 +477,7 @@ export function createHouse({ rng = Math.random, facing, garage, stage = 'comple
   // Read before the facing so the random draws stay in the same order.
   const turn = facing ?? Math.floor(rng() * 4);
   garageStage = plan.hasGarage ? (garageStage ?? stage) : null;
-  if (plan.hasGarage && !plan.car) plan = { ...plan, car: pickCar(rng) };
+  if (!plan.car) plan = { ...plan, car: pickCar(rng) };
 
   const lot = new THREE.Group();
   lot.name = `house-${stage}`;
