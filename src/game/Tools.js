@@ -5,9 +5,10 @@ import { createStation, stationFootprint } from '../assets/station.js';
 export const TOOLS = [
   { id: 'select', label: 'Select', key: 'Digit1' },
   { id: 'road', label: 'Road', key: 'Digit2' },
-  { id: 'house', label: 'House', key: 'Digit3' },
-  { id: 'station', label: 'Station', key: 'Digit4' },
-  { id: 'bulldoze', label: 'Bulldoze', key: 'Digit5' },
+  { id: 'rail', label: 'Rail', key: 'Digit3' },
+  { id: 'house', label: 'House', key: 'Digit4' },
+  { id: 'station', label: 'Station', key: 'Digit5' },
+  { id: 'bulldoze', label: 'Bulldoze', key: 'Digit6' },
 ];
 
 /**
@@ -31,6 +32,7 @@ function lPath(a, b) {
  * Left-mouse tools:
  * - Select: click a house, garage or car to open its card
  * - Road: drag to lay an L-shaped road, shown as a preview until release
+ * - Rail: the same, for railway track
  * - House: click next to a road
  * - Station: click to place a 4-tile train station; R turns it a quarter turn
  * - Bulldoze: click or drag over tiles to clear them
@@ -96,6 +98,7 @@ export class Tools {
   #canApply({ x, z }) {
     switch (this.tool) {
       case 'road': return this.city.canPlaceRoad(x, z) || this.city.isRoad(x, z);
+      case 'rail': return this.city.canPlaceRail(x, z) || this.city.isRail(x, z);
       case 'house': return this.city.canPlaceHouse(x, z);
       case 'station': return this.city.canPlaceStation(x, z, this.stationFacing);
       case 'bulldoze': return this.city.canBulldoze(x, z);
@@ -204,7 +207,7 @@ export class Tools {
         this.city.placeHouse(tile.x, tile.z);
       } else if (this.tool === 'station') {
         this.city.placeStation(tile.x, tile.z, this.stationFacing);
-      } else if (this.tool === 'road') {
+      } else if (this.tool === 'road' || this.tool === 'rail') {
         this.drag = { start: tile, last: tile };
         this.#showTilePreview([tile]);
       } else if (this.tool === 'bulldoze') {
@@ -218,7 +221,7 @@ export class Tools {
       this.hover = this.#tileAt(e);
       if (this.tool === 'select') this.#setHoverPart(this.selection.pick(e.clientX, e.clientY));
       if (this.drag && this.hover) {
-        if (this.tool === 'road') {
+        if (this.tool === 'road' || this.tool === 'rail') {
           this.#showTilePreview(lPath(this.drag.start, this.hover));
         } else if (this.tool === 'bulldoze') {
           this.#bulldozeAlong(this.drag.last, this.hover);
@@ -232,6 +235,8 @@ export class Tools {
       if (e.button !== 0 || !this.drag) return;
       if (this.tool === 'road') {
         for (const { x, z } of lPath(this.drag.start, this.drag.last)) this.city.placeRoad(x, z);
+      } else if (this.tool === 'rail') {
+        for (const { x, z } of lPath(this.drag.start, this.drag.last)) this.city.placeRail(x, z);
       }
       this.#cancelDrag();
       this.#updateCursor();

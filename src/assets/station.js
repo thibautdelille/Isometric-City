@@ -1,34 +1,29 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { box, gabledBuilding, material, mesh, windowMesh } from './kit.js';
 
-// A train station covering a strip of 4×1 tiles: the track along the back,
-// a raised platform with a canopy in the middle, and the station building on
-// the street side. Name boards with the town's name stand on the platform at
-// both ends, outside the canopy so they can be read from above.
+// A train station covering a strip of 4×1 tiles: a raised platform along
+// the back edge, the station building in the middle, and a forecourt on the
+// street side. The track is not part of it: rail tiles (rail.js) laid along
+// the back edge run right past the platform. Name boards with the town's
+// name stand on the platform at both ends, outside the canopy so they can
+// be read from above.
 //
 // Layout (local coordinates, origin at the strip's center, front = +Z):
 //
 //   -2                                -X ↔ +X                                 +2
-//   ═══════════════════════════════ track ════════════════════════════════   -Z
-//      [Town]   ┌──────── canopy ────────┐   [Town]        platform
-//               └──────┬─────────┬───────┘
-//               wing   │ station │   wing                  building
-//                      └──door───┘                                         +Z (street)
+//   ┌──[ Town ]─────┬──────── canopy ────────┬─────[ Town ]──┐   -Z  platform (edge = tile edge)
+//   │               wing   │ station │   wing                │       building
+//   │        ¡             └──door───┘             ¡         │       forecourt, lamps
+//   └──────────────────────────────────────────────────────┘   +Z  (street)
 
 export const STATION_LENGTH = 4; // tiles along local X; the depth is 1 tile
 
-const TRACK_Z = -0.32;
-const GAUGE = 0.13;
-const PLATFORM = { length: 3.7, height: 0.07, back: -0.165, front: 0.13 };
-const BUILDING_Z = 0.3; // center of the building, between the platform and the street
+const PLATFORM = { length: 3.8, height: 0.07, back: -0.5, front: -0.18 };
+const BUILDING_Z = -0.01; // center of the building: its back wall meets the platform
 const GROUND = 0.01; // paving height
 
 const MAT = {
   paving: () => material(0xc9c4b8),
-  ballast: () => material(0x8b8178),
-  sleeper: () => material(0x6b5440),
-  rail: () => material(0x8a8d91, { roughness: 0.4, metalness: 0.6 }),
   platform: () => material(0xb9b4a8),
   coping: () => material(0xe8e4da),
   safetyLine: () => material(0xf2c94c),
@@ -41,41 +36,36 @@ const MAT = {
   clockFace: () => material(0xf7f5ee),
   clockHands: () => material(0x222222),
   bench: () => material(0x7a5a3c),
+  lamp: () => material(0xfff1c4, { emissive: 0x6b5a2a }),
 };
-
-/** Ballast, sleepers and two rails running the full length, so tracks of neighboring stations meet. */
-function track(group) {
-  const length = STATION_LENGTH;
-  group.add(box(length, 0.02, 0.28, MAT.ballast(), 0, GROUND, TRACK_Z));
-  const sleepers = [];
-  for (let x = -length / 2 + 0.04; x < length / 2; x += 0.08) {
-    sleepers.push(new THREE.BoxGeometry(0.035, 0.01, 0.24).translate(x, GROUND + 0.025, TRACK_Z));
-  }
-  group.add(mesh(mergeGeometries(sleepers), MAT.sleeper()));
-  for (const side of [-1, 1]) {
-    group.add(box(length, 0.014, 0.012, MAT.rail(), 0, GROUND + 0.03, TRACK_Z + (side * GAUGE) / 2));
-  }
-}
 
 function platform(group) {
   const { length, height, back, front } = PLATFORM;
   group.add(box(length, height, front - back, MAT.platform(), 0, 0, (front + back) / 2));
+  // White coping on the track edge, and a yellow line to stand behind.
   group.add(box(length, 0.003, 0.02, MAT.coping(), 0, height, back + 0.01));
-  group.add(box(length, 0.003, 0.008, MAT.safetyLine(), 0, height, back + 0.035));
+  group.add(box(length, 0.003, 0.008, MAT.safetyLine(), 0, height, back + 0.04));
 }
 
 /** Canopy over the middle of the platform, from the building wall to the platform edge. */
 function canopy(group) {
   const top = 0.28;
-  for (const x of [-0.9, -0.3, 0.3, 0.9]) {
-    group.add(box(0.018, top - PLATFORM.height, 0.018, MAT.post(), x, PLATFORM.height, -0.09));
+  for (const x of [-0.8, -0.27, 0.27, 0.8]) {
+    group.add(box(0.018, top - PLATFORM.height, 0.018, MAT.post(), x, PLATFORM.height, PLATFORM.back + 0.08));
   }
-  group.add(box(2.1, 0.015, PLATFORM.front - PLATFORM.back + 0.02, MAT.canopy(), 0, top, (PLATFORM.front + PLATFORM.back) / 2 - 0.01));
+  group.add(box(1.8, 0.015, PLATFORM.front - PLATFORM.back + 0.02, MAT.canopy(), 0, top, (PLATFORM.front + PLATFORM.back) / 2 - 0.01));
+}
+
+/** Street lamp on the forecourt. */
+function lamp(group, x, z) {
+  group.add(box(0.014, 0.22, 0.014, MAT.post(), x, 0, z));
+  group.add(box(0.04, 0.03, 0.04, MAT.lamp(), x, 0.22, z));
+  group.add(box(0.05, 0.008, 0.05, MAT.post(), x, 0.25, z));
 }
 
 function bench(group, x) {
   const y = PLATFORM.height;
-  const z = 0.07;
+  const z = PLATFORM.front - 0.05; // against the building, facing the track
   group.add(box(0.16, 0.012, 0.04, MAT.bench(), x, y + 0.035, z));
   group.add(box(0.16, 0.04, 0.008, MAT.bench(), x, y + 0.047, z + 0.02));
   for (const side of [-1, 1]) group.add(box(0.01, 0.035, 0.035, MAT.post(), x + side * 0.065, y, z));
@@ -136,27 +126,30 @@ function building(group) {
 
 const textureCache = new Map();
 
-/** White name on station blue, as a texture for a board of the given aspect ratio. */
+const BOARD = { width: 0.85, height: 0.16 };
+
+/** White name on station blue, as a texture with the board's proportions. */
 function nameTexture(name) {
   if (textureCache.has(name)) return textureCache.get(name);
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 96;
+  canvas.width = 1024;
+  canvas.height = Math.round((1024 * BOARD.height) / BOARD.width);
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#1f3f7a';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 5;
-  ctx.strokeRect(8, 8, canvas.width - 16, canvas.height - 16);
+  ctx.lineWidth = 8;
+  ctx.strokeRect(14, 14, canvas.width - 28, canvas.height - 28);
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  let size = 60;
+  // As large as fits: 60% of the board's height, smaller for long names.
+  let size = Math.round(canvas.height * 0.6);
   do {
     ctx.font = `600 ${size}px system-ui, -apple-system, sans-serif`;
     size -= 2;
-  } while (ctx.measureText(name).width > canvas.width - 60 && size > 16);
-  ctx.fillText(name, canvas.width / 2, canvas.height / 2 + 3);
+  } while (ctx.measureText(name).width > canvas.width - 90 && size > 20);
+  ctx.fillText(name, canvas.width / 2, canvas.height / 2 + 4);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -167,13 +160,12 @@ function nameTexture(name) {
 
 /** A name board on two posts, readable from both sides of the platform. */
 function nameBoard(group, name, x) {
-  const width = 0.6;
-  const height = 0.11;
-  const thickness = 0.014;
-  const bottom = PLATFORM.height + 0.1;
-  const z = -0.03;
+  const { width, height } = BOARD;
+  const thickness = 0.016;
+  const bottom = PLATFORM.height + 0.12;
+  const z = (PLATFORM.back + PLATFORM.front) / 2;
   for (const side of [-1, 1]) {
-    group.add(box(0.014, bottom - PLATFORM.height + height, 0.014, MAT.post(), x + side * (width / 2 - 0.05), PLATFORM.height, z));
+    group.add(box(0.018, bottom - PLATFORM.height + height, 0.018, MAT.post(), x + side * (width / 2 - 0.08), PLATFORM.height, z));
   }
   group.add(box(width, height, thickness, MAT.sign(), x, bottom, z));
 
@@ -207,14 +199,14 @@ export function createStation({ name, facing = 0 }) {
   root.add(part);
 
   part.add(box(STATION_LENGTH - 0.02, GROUND, 0.98, MAT.paving()));
-  track(part);
   platform(part);
   canopy(part);
-  bench(part, -0.6);
-  bench(part, 0.6);
+  bench(part, -0.55);
+  bench(part, 0.55);
   building(part);
-  nameBoard(part, name, -1.4);
-  nameBoard(part, name, 1.4);
+  for (const x of [-0.6, 0.6]) lamp(part, x, 0.36);
+  nameBoard(part, name, -1.42);
+  nameBoard(part, name, 1.42);
 
   root.rotation.y = facing * (Math.PI / 2);
   return root;

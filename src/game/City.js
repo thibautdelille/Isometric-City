@@ -1,6 +1,7 @@
 import { createRoad, DIRECTIONS, N, E, S, W } from '../assets/road.js';
 import { createHouse, setHouseFacing, HOUSE_STAGES } from '../assets/house.js';
 import { createStation, stationFootprint } from '../assets/station.js';
+import { createRail } from '../assets/rail.js';
 import { randomTownName } from './townName.js';
 
 // createHouse's `facing` is in quarter turns: 0 → front faces +Z, 1 → +X, 2 → -Z, 3 → -X.
@@ -15,7 +16,7 @@ const jobKey = (x, z, part) => `${x},${z}:${part}`;
 
 /**
  * Building rules on top of the World grid:
- * - roads go on empty tiles and connect to neighboring roads
+ * - roads go on empty tiles and connect to neighboring roads; rails do the same with rails
  * - houses need a road next to them and face it
  * - a house whose road is gone turns to face another adjacent road, either
  *   one that is still there or one built next to it later
@@ -49,13 +50,28 @@ export class City {
     return this.world.getTile(x, z)?.type === 'grass';
   }
 
-  /** Bitmask of the neighboring tiles that are roads. */
-  roadMask(x, z) {
+  isRail(x, z) {
+    return this.world.getTile(x, z)?.type === 'rail';
+  }
+
+  /** Bitmask of the neighboring tiles of a type ('road' by default). */
+  roadMask(x, z, type = 'road') {
     let mask = 0;
     for (const { bit, dx, dz } of DIRECTIONS) {
-      if (this.isRoad(x + dx, z + dz)) mask |= bit;
+      if (this.world.getTile(x + dx, z + dz)?.type === type) mask |= bit;
     }
     return mask;
+  }
+
+  canPlaceRail(x, z) {
+    return this.isEmpty(x, z);
+  }
+
+  placeRail(x, z) {
+    if (!this.canPlaceRail(x, z)) return false;
+    this.world.place(x, z, createRail(), 'rail');
+    this.#refreshRailsAround(x, z);
+    return true;
   }
 
   /**
@@ -154,6 +170,7 @@ export class City {
   bulldoze(x, z) {
     if (!this.canBulldoze(x, z)) return false;
     const wasRoad = this.isRoad(x, z);
+    const wasRail = this.isRail(x, z);
     this.world.remove(x, z);
     this.construction.delete(jobKey(x, z, 'house'));
     this.construction.delete(jobKey(x, z, 'garage'));
@@ -161,6 +178,7 @@ export class City {
       this.#refreshRoadsAround(x, z);
       this.#reorientHousesAround(x, z);
     }
+    if (wasRail) this.#refreshRailsAround(x, z);
     return true;
   }
 
@@ -246,6 +264,12 @@ export class City {
 
   #refreshRoad(x, z) {
     if (this.isRoad(x, z)) this.world.place(x, z, createRoad(this.roadMask(x, z)), 'road');
+  }
+
+  #refreshRailsAround(x, z) {
+    for (const { dx, dz } of [{ dx: 0, dz: 0 }, ...DIRECTIONS]) {
+      if (this.isRail(x + dx, z + dz)) this.world.place(x + dx, z + dz, createRail(this.roadMask(x + dx, z + dz, 'rail')), 'rail');
+    }
   }
 
   #refreshRoadsAround(x, z) {
