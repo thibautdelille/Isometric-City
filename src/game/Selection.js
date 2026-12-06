@@ -2,6 +2,22 @@ import * as THREE from 'three';
 import { partOf } from '../assets/house.js';
 import { CARDS } from './cards.js';
 
+const OUTLINE_MARGIN = 0.012; // how far outlines stand off the part, in tiles
+
+/**
+ * See-through box filling an outline. A Box3Helper's lines are a cube from -1
+ * to 1 that it scales to its box every frame, so a child of the same size
+ * follows the box.
+ */
+function outlineFill(color, opacity) {
+  const fill = new THREE.Mesh(
+    new THREE.BoxGeometry(2, 2, 2),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }),
+  );
+  fill.visible = false;
+  return fill;
+}
+
 /**
  * Hover and selection of a lot's parts ('house', 'garage', 'garage-slot',
  * the empty spot of a house without a garage, or 'car') and of stations
@@ -18,14 +34,21 @@ export class Selection {
     this.renderedLot = null; // lot object the card was last rendered for
     this.shownGhosts = new Set();
 
-    this.hoverBox = new THREE.BoxHelper(undefined, 0xffffff);
+    // Outlines are boxes a little larger than the part, so their edges stand
+    // clear of its faces (a building floor's box would otherwise sit on its
+    // walls and trim bands, and hardly show).
+    this.hoverBox = new THREE.Box3Helper(new THREE.Box3(), 0xffffff);
     this.hoverBox.material.transparent = true;
     this.hoverBox.material.opacity = 0.6;
     // Same treatment as hover (edges behind the building stay hidden), in yellow.
-    this.selectedBox = new THREE.BoxHelper(undefined, 0xffd54a);
+    this.selectedBox = new THREE.Box3Helper(new THREE.Box3(), 0xffd54a);
     this.selectedBox.material.transparent = true;
     this.selectedBox.material.opacity = 0.9;
     this.hoverBox.visible = this.selectedBox.visible = false;
+    // Parts with userData.fill (a building's floors, thin slices of a
+    // building) are also tinted, as an outline alone is hard to see on them.
+    this.hoverBox.add(outlineFill(0xffffff, 0.22));
+    this.selectedBox.add(outlineFill(0xffd54a, 0.3));
     scene.add(this.hoverBox, this.selectedBox);
   }
 
@@ -67,7 +90,7 @@ export class Selection {
 
     const showHover = hoverGroup && !this.#same(this.hovered, this.selected);
     this.hoverBox.visible = !!showHover;
-    if (showHover) this.hoverBox.setFromObject(hoverGroup);
+    if (showHover) this.#outline(this.hoverBox, hoverGroup);
 
     if (!this.selected) {
       this.selectedBox.visible = false;
@@ -80,7 +103,7 @@ export class Selection {
     }
 
     this.selectedBox.visible = true;
-    this.selectedBox.setFromObject(group);
+    this.#outline(this.selectedBox, group);
 
     // The lot object is replaced when construction moves to the next stage.
     const lot = this.world.getTile(this.selected.x, this.selected.z).object;
@@ -97,6 +120,11 @@ export class Selection {
   }
 
   // ---------------------------------------------------------------------------
+
+  #outline(helper, group) {
+    helper.box.setFromObject(group).expandByScalar(OUTLINE_MARGIN);
+    helper.children[0].visible = !!group.userData.fill;
+  }
 
   /** Shows the ghost garage of any garage slot among `groups`, hides the rest. */
   #showGhosts(groups) {

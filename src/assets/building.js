@@ -8,6 +8,11 @@ import { box, material, mesh } from './kit.js';
 // parapet and rooftop equipment. It stands back a little from the street,
 // behind a paved forecourt.
 //
+// Every floor is its own clickable part, 'floor-1' (the lobby) to
+// 'floor-<n>' (the top floor), with userData { card: 'floor', floor }. The
+// rest (forecourt and roof) is the 'building' part. Upper floors share their
+// geometry, so a tall tower only costs a few draw calls per floor.
+//
 // Local coordinates: origin at the tile center on the ground, front (street
 // side) toward +Z, like a house lot.
 
@@ -94,6 +99,36 @@ function roof(group, top, trim, floors) {
   }
 }
 
+let upperFloor = null;
+
+/**
+ * Geometry of one upper floor, its bottom at y = 0: the wall block, its
+ * windows (merged into one) and the trim band at its floor line. Built once
+ * and shared by every upper floor of every building.
+ */
+function upperFloorGeometry() {
+  if (!upperFloor) {
+    const glass = [];
+    floorWindows(glass, 0);
+    upperFloor = {
+      wall: boxGeometry(WIDTH, FLOOR_HEIGHT, DEPTH, 0, 0, CENTER_Z),
+      glass: mergeGeometries(glass),
+      band: boxGeometry(WIDTH + 0.012, 0.014, DEPTH + 0.012, 0, -0.007, CENTER_Z),
+    };
+  }
+  return upperFloor;
+}
+
+/** A clickable floor part: 'floor-<n>', shown with the 'floor' card. */
+function floorPart(n) {
+  const floor = new THREE.Group();
+  floor.userData.part = `floor-${n}`;
+  floor.userData.card = 'floor';
+  floor.userData.floor = n;
+  floor.userData.fill = true; // tinted when hovered or selected (see Selection)
+  return floor;
+}
+
 function pick(list, rng) {
   return list[Math.floor(rng() * list.length)];
 }
@@ -111,43 +146,38 @@ export function buildingHeight(floors) {
  * - `floors`: for a new plan, how many floors, the lobby included (at least 1)
  * - `facing`: 0–3 quarter turns, which side the street is on, as for houses
  * - `rng`: random function
- * Returns a THREE.Group with one clickable part, 'building', and `userData`
- * { plan, facing }.
+ * Returns a THREE.Group with userData { plan, facing } and clickable parts
+ * 'building' (forecourt and roof) and 'floor-1' … 'floor-<floors>'.
  */
 export function createBuilding({ plan, floors = 4, facing = 0, rng = Math.random } = {}) {
   plan ??= { floors, wallColor: pick(WALL_COLORS, rng), trimColor: pick(TRIM_COLORS, rng) };
   const count = Math.max(1, Math.round(plan.floors));
   const trim = material(plan.trimColor);
+  const wall = material(plan.wallColor);
 
   const lot = new THREE.Group();
   lot.name = 'building';
   Object.assign(lot.userData, { plan: { ...plan, floors: count } });
 
-  const part = new THREE.Group();
-  part.userData.part = 'building';
-  lot.add(part);
+  // The building as a whole: forecourt and roof (its outline spans every floor).
+  const building = new THREE.Group();
+  building.userData.part = 'building';
+  building.add(box(0.98, GROUND, 0.98, MAT.paving()));
+  roof(building, buildingHeight(count), trim, count);
+  lot.add(building);
 
-  part.add(box(0.98, GROUND, 0.98, MAT.paving()));
-  lobby(part);
-  canopy(part, trim);
+  const lobbyFloor = floorPart(1);
+  lobby(lobbyFloor);
+  canopy(lobbyFloor, trim);
+  lot.add(lobbyFloor);
 
-  // Upper floors: one wall block, then windows and a band at each floor line,
-  // each merged into a single mesh however tall the building is.
-  const upper = count - 1;
-  const base = GROUND + LOBBY_HEIGHT;
-  if (upper > 0) {
-    part.add(box(WIDTH, upper * FLOOR_HEIGHT, DEPTH, material(plan.wallColor), 0, base, CENTER_Z));
-    const glass = [];
-    const bands = [];
-    for (let i = 0; i < upper; i++) {
-      const y = base + i * FLOOR_HEIGHT;
-      floorWindows(glass, y);
-      bands.push(boxGeometry(WIDTH + 0.012, 0.014, DEPTH + 0.012, 0, y - 0.007, CENTER_Z));
-    }
-    part.add(mesh(mergeGeometries(glass), MAT.glass()));
-    part.add(mesh(mergeGeometries(bands), trim));
+  const geometry = upperFloorGeometry();
+  for (let n = 2; n <= count; n++) {
+    const floor = floorPart(n);
+    floor.position.y = buildingHeight(n - 1);
+    floor.add(mesh(geometry.wall, wall), mesh(geometry.glass, MAT.glass()), mesh(geometry.band, trim));
+    lot.add(floor);
   }
-  roof(part, buildingHeight(count), trim, count);
 
   lot.userData.facing = facing;
   lot.rotation.y = facing * (Math.PI / 2);

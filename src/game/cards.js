@@ -2,7 +2,8 @@
 // the Select tool. Add a field or an action below and it shows up on the card.
 // There is one card per clickable part of a lot: 'house', 'garage',
 // 'garage-slot' (the empty spot next to a house that has no garage) and 'car';
-// one for a building, 'building' (its plan is { floors, wallColor, trimColor });
+// one for a building, 'building' (its plan is { floors, wallColor, trimColor }),
+// and one shared by each of its floors, 'floor';
 // and one for a train station, 'station' (its lot is the station, with
 // userData { name, facing }, and it has no plan).
 //
@@ -13,8 +14,10 @@
 //   stage         the house's stage: 'foundation' | 'framing' | 'complete'
 //   garageStage   the garage's stage, or null without a garage
 //   part          which part was clicked: 'house' | 'garage' | 'garage-slot' | 'car' | 'station' |
-//                 'parked-car-<n>' (a car in a station's parking lot, shown with the 'parked-car' card)
-//   group         the clicked part's THREE.Group (a parked car's has userData.car = { type, color })
+//                 'parked-car-<n>' (a car in a station's parking lot, shown with the 'parked-car' card) |
+//                 'building' | 'floor-<n>' (a building's floor, 1 is the lobby, shown with the 'floor' card)
+//   group         the clicked part's THREE.Group (a parked car's has userData.car = { type, color },
+//                 a floor's has userData.floor = its number)
 //   city          the City: bulldoze(x, z), buildGarage(x, z), constructionProgress(x, z, part), ...
 //   select(part)  switch the card to another part of the same lot
 //   refresh()     re-render the card (after an action changes what it shows)
@@ -113,6 +116,29 @@ export const CARDS = {
       { label: 'Bulldoze', variant: 'danger', onClick: () => ctx.city.bulldoze(ctx.x, ctx.z) },
     ],
   }),
+
+  floor: (ctx) => {
+    const n = ctx.group.userData.floor;
+    const { floors } = ctx.plan;
+    const setFloors = (count, select) => {
+      if (ctx.city.setBuildingFloors(ctx.x, ctx.z, count)) ctx.select(`floor-${select}`);
+    };
+    return {
+      title: n === 1 ? 'Lobby' : `Floor ${n}`,
+      subtitle: `${floors}-floor building · Lot ${ctx.x}, ${ctx.z}`,
+      fields: [
+        { label: 'Floor', value: `${n} of ${floors}` },
+        { label: 'Level', value: n === 1 ? 'Ground floor' : n === floors ? 'Top floor' : 'Upper floor' },
+      ],
+      actions: [
+        { label: 'Add floor above', variant: 'primary', onClick: () => setFloors(floors + 1, n + 1) },
+        // Floors are all alike: removing one lowers everything above it, so the
+        // floor now at this number stays selected (the one below, for the top floor).
+        n > 1 && { label: 'Remove this floor', onClick: () => setFloors(floors - 1, Math.min(n, floors - 1)) },
+        { label: 'View building', onClick: () => ctx.select('building') },
+      ],
+    };
+  },
 
   station: (ctx) => ({
     title: `${ctx.lot.userData.name} Station`,
