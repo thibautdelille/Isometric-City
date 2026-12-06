@@ -177,6 +177,15 @@ function addGarage(lot, wallMat, roofMat) {
   lot.add(box(0.19, 0.014, drivewayLength, MAT.concrete(), GARAGE.x, 0, FRONT_Z + drivewayLength / 2));
 }
 
+/**
+ * Turns a house lot to face a direction, in quarter turns:
+ * 0 → front (door and driveway) faces +Z, 1 → +X, 2 → -Z, 3 → -X.
+ */
+export function setHouseFacing(lot, facing) {
+  lot.userData.facing = facing;
+  lot.rotation.y = facing * (Math.PI / 2);
+}
+
 /** Share of randomly generated lots that get a garage. */
 const GARAGE_CHANCE = 0.6;
 
@@ -235,6 +244,6 @@ export function createHouse({ rng = Math.random, facing, garage } = {}) {
   lot.add(shrub(doorX + 0.09, shrubZ, 0.036));
   lot.add(tree(-0.38, 0.28));
 
-  lot.rotation.y = (facing ?? Math.floor(rng() * 4)) * (Math.PI / 2);
+  setHouseFacing(lot, facing ?? Math.floor(rng() * 4));
   return lot;
 }

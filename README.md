@@ -11,7 +11,7 @@ npm run dev
 
 - **1 / 2 / 3** or the toolbar: Road, House, Bulldoze
 - **Road**: left-drag to lay a road (L-shaped, previewed until you release)
-- **House**: click an empty tile next to a road; the house faces that road
+- **House**: click an empty tile next to a road; the house faces that road. A house whose road is bulldozed turns to another adjacent road, or to the next road built beside it
 - **Bulldoze**: click or drag to clear tiles
 - **Right / middle drag**, **Space + left drag** or **WASD / arrows**: pan
 - **Wheel**: zoom toward the cursor
@@ -24,7 +24,7 @@ npm run dev
 - `src/core/Sun.js`: directional light whose shadow area follows the camera
 - `src/world/World.js`: 64×64 tile grid. Tile `(x, z)` covers `[x, x+1] × [z, z+1]` and has a `type` (`grass`, `road`, `house`). `world.place(x, z, object3d, type)` and `world.remove(x, z)` set its contents.
 - `src/world/TileCursor.js`: hover highlight (white = OK, red = not allowed, orange = bulldoze)
-- `src/game/City.js`: building rules: roads connect to neighbors, houses need an adjacent road and face it, bulldozing reconnects roads
+- `src/game/City.js`: building rules: roads connect to neighbors, houses need an adjacent road and face it (and turn to a new road if theirs is removed), bulldozing reconnects roads
 - `src/game/Tools.js`: toolbar, mouse handling and the road preview
 - `src/assets/road.js`: `createRoad(mask)`, a road tile drawn from which neighbors are roads (straight, bend, T, crossing, dead end). Sidewalks belong to road tiles: every side that does not continue into another road gets one, and corners wrap around blocks
 - `src/assets/house.js`: `createHouse({ rng, facing, garage })`, a house lot (house, front yard, and optionally a garage with driveway) with random colors. `facing` is 0–3 quarter turns; `facing` and `garage` are random if omitted (60% get a garage)

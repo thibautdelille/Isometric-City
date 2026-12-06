@@ -1,5 +1,5 @@
 import { createRoad, DIRECTIONS, N, E, S, W } from '../assets/road.js';
-import { createHouse } from '../assets/house.js';
+import { createHouse, setHouseFacing } from '../assets/house.js';
 
 // createHouse's `facing` is in quarter turns: 0 → front faces +Z, 1 → +X, 2 → -Z, 3 → -X.
 const FACING_FOR_ROAD = { [S]: 0, [E]: 1, [N]: 2, [W]: 3 };
@@ -8,6 +8,8 @@ const FACING_FOR_ROAD = { [S]: 0, [E]: 1, [N]: 2, [W]: 3 };
  * Building rules on top of the World grid:
  * - roads go on empty tiles and connect to neighboring roads
  * - houses need a road next to them and face it
+ * - a house whose road is gone turns to face another adjacent road, either
+ *   one that is still there or one built next to it later
  * - bulldozing clears a tile and reconnects the roads around it
  */
 export class City {
@@ -41,6 +43,7 @@ export class City {
     if (!this.canPlaceRoad(x, z)) return false;
     this.world.place(x, z, createRoad(), 'road');
     this.#refreshRoadsAround(x, z);
+    this.#reorientHousesAround(x, z);
     return true;
   }
 
@@ -51,9 +54,7 @@ export class City {
   /** Places a house facing an adjacent road (a random one if there are several). */
   placeHouse(x, z, options = {}) {
     if (!this.canPlaceHouse(x, z)) return false;
-    const mask = this.roadMask(x, z);
-    const facings = DIRECTIONS.filter(({ bit }) => mask & bit).map(({ bit }) => FACING_FOR_ROAD[bit]);
-    const facing = facings[Math.floor(this.rng() * facings.length)];
+    const facing = this.#pickRoadFacing(x, z);
     this.world.place(x, z, createHouse({ rng: this.rng, ...options, facing }), 'house');
     return true;
   }
@@ -67,11 +68,39 @@ export class City {
     if (!this.canBulldoze(x, z)) return false;
     const wasRoad = this.isRoad(x, z);
     this.world.remove(x, z);
-    if (wasRoad) this.#refreshRoadsAround(x, z);
+    if (wasRoad) {
+      this.#refreshRoadsAround(x, z);
+      this.#reorientHousesAround(x, z);
+    }
     return true;
   }
 
   // ---------------------------------------------------------------------------
+
+  /** A facing toward one of the adjacent roads (random if several), or null if none. */
+  #pickRoadFacing(x, z) {
+    const mask = this.roadMask(x, z);
+    const facings = DIRECTIONS.filter(({ bit }) => mask & bit).map(({ bit }) => FACING_FOR_ROAD[bit]);
+    return facings.length ? facings[Math.floor(this.rng() * facings.length)] : null;
+  }
+
+  /**
+   * If the house at (x, z) has no road in front of it (its road was bulldozed),
+   * turn it to face an adjacent road, if there is one. Houses that already
+   * face a road are left alone.
+   */
+  #reorientHouse(x, z) {
+    const tile = this.world.getTile(x, z);
+    if (tile?.type !== 'house') return;
+    const { dx, dz } = DIRECTIONS.find(({ bit }) => FACING_FOR_ROAD[bit] === tile.object.userData.facing);
+    if (this.isRoad(x + dx, z + dz)) return;
+    const facing = this.#pickRoadFacing(x, z);
+    if (facing !== null) setHouseFacing(tile.object, facing);
+  }
+
+  #reorientHousesAround(x, z) {
+    for (const { dx, dz } of DIRECTIONS) this.#reorientHouse(x + dx, z + dz);
+  }
 
   #refreshRoad(x, z) {
     if (this.isRoad(x, z)) this.world.place(x, z, createRoad(this.roadMask(x, z)), 'road');
