@@ -19,7 +19,7 @@ npm run dev
 - `src/core/IsoCamera.js`: orthographic camera at the isometric angle, with pan, zoom and rotation
 - `src/world/World.js`: 64×64 tile grid. Tile `(x, z)` covers `[x, x+1] × [z, z+1]`. Use `world.place(x, z, object3d)` and `world.remove(x, z)` to add assets.
 - `src/world/TileCursor.js`: hover highlight
-- `src/assets/house.js`: `createHouse()`, a low-poly house with random wall/roof colors and facing
+- `src/assets/house.js`: `createHouse({ rng, facing })`, a house lot (house, garage, driveway, front yard, sidewalk) with random colors; `facing` is 0–3 quarter turns, random if omitted
 - `src/main.js`: renderer, lights, picking and the render loop
 
 `window.city` exposes `{ scene, world, iso, sun, renderer, createHouse }` in the browser console for debugging.
