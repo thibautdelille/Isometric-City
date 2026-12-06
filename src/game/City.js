@@ -2,7 +2,7 @@ import { createRoad, DIRECTIONS, N, E, S, W } from '../assets/road.js';
 import { createHouse, setHouseFacing, HOUSE_STAGES } from '../assets/house.js';
 import { createStation, stationFootprint } from '../assets/station.js';
 import { createRail } from '../assets/rail.js';
-import { createBuilding } from '../assets/building.js';
+import { createBuilding, insertFloor, removeFloor, withBalcony, withFloors } from '../assets/building.js';
 import { randomTownName } from './townName.js';
 
 // createHouse's `facing` is in quarter turns: 0 → front faces +Z, 1 → +X, 2 → -Z, 3 → -X.
@@ -137,14 +137,35 @@ export class City {
     return true;
   }
 
-  /** Rebuilds the building at (x, z) with this many floors (at least 1), keeping its look. */
+  /** Rebuilds the building at (x, z) with this many floors (at least 1, added or removed at the top), keeping its look. */
   setBuildingFloors(x, z, floors) {
+    if (!Number.isFinite(floors)) return false;
+    return this.#changeBuilding(x, z, (plan) => withFloors(plan, floors));
+  }
+
+  /** Adds a floor to the building at (x, z) as floor n (2 or more), moving the floors from n up. */
+  insertBuildingFloor(x, z, n) {
+    return this.#changeBuilding(x, z, (plan) => insertFloor(plan, n));
+  }
+
+  /** Removes floor n (not the lobby) from the building at (x, z), moving the floors above it down. */
+  removeBuildingFloor(x, z, n) {
+    return this.#changeBuilding(x, z, (plan) => removeFloor(plan, n));
+  }
+
+  /** Adds (`on`) or removes the balcony of floor n of the building at (x, z). */
+  setBalcony(x, z, n, on) {
+    return this.#changeBuilding(x, z, (plan) => withBalcony(plan, n, on));
+  }
+
+  /** Rebuilds the building at (x, z) from change(plan), if that changes anything. */
+  #changeBuilding(x, z, change) {
     const tile = this.world.getTile(x, z);
     if (tile?.type !== 'building') return false;
     const { plan, facing } = tile.object.userData;
-    floors = Math.max(1, Math.round(floors));
-    if (!Number.isFinite(floors) || floors === plan.floors) return false;
-    this.world.place(x, z, createBuilding({ plan: { ...plan, floors }, facing }), 'building');
+    const next = change(plan);
+    if (JSON.stringify(next) === JSON.stringify(plan)) return false;
+    this.world.place(x, z, createBuilding({ plan: next, facing }), 'building');
     return true;
   }
 

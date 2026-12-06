@@ -13,6 +13,10 @@ import { box, material, mesh } from './kit.js';
 // rest (forecourt and roof) is the 'building' part. Upper floors share their
 // geometry, so a tall tower only costs a few draw calls per floor.
 //
+// Any upper floor can have a balcony on the street side: a slab with a
+// railing in front of the windows and a glass door. Which floors have one is
+// part of the plan, so it survives floors being added or removed.
+//
 // Local coordinates: origin at the tile center on the ground, front (street
 // side) toward +Z, like a house lot.
 
@@ -35,7 +39,13 @@ const MAT = {
   roof: () => material(0x8f9298),
   equipment: () => material(0xb7bbc0),
   tank: () => material(0x8a6a4a),
+  slab: () => material(0xc4c6c9),
+  railing: () => material(0x3a3f45, { roughness: 0.5, metalness: 0.4 }),
 };
+
+/** Share of new buildings that get a balcony on every upper floor. */
+const BALCONY_CHANCE = 0.4;
+const BALCONY = { width: 0.62, depth: 0.1, slab: 0.016, railing: 0.07 };
 
 /** Box geometry whose bottom sits at y, for merging. */
 function boxGeometry(w, h, d, x, y, z) {
@@ -119,6 +129,44 @@ function upperFloorGeometry() {
   return upperFloor;
 }
 
+let balcony = null;
+
+/**
+ * Geometry of a balcony on the front wall, its slab's bottom at y = 0 (a
+ * floor's floor line): slab, railing (posts and a top rail, merged) and a
+ * glass door behind the middle window. Built once and shared.
+ */
+function balconyGeometry() {
+  if (!balcony) {
+    const { width, depth, slab, railing } = BALCONY;
+    const front = FRONT_Z + depth;
+    const z = FRONT_Z + depth / 2;
+    const bar = 0.006;
+    const rail = [
+      // Top rail along the front and both sides.
+      boxGeometry(width, bar, bar, 0, slab + railing - bar, front - bar / 2),
+      boxGeometry(bar, bar, depth, -width / 2 + bar / 2, slab + railing - bar, z),
+      boxGeometry(bar, bar, depth, width / 2 - bar / 2, slab + railing - bar, z),
+    ];
+    const posts = 15;
+    for (let i = 0; i < posts; i++) {
+      const x = -width / 2 + bar / 2 + ((width - bar) * i) / (posts - 1);
+      rail.push(boxGeometry(bar * 0.7, railing, bar * 0.7, x, slab, front - bar / 2));
+    }
+    for (const side of [-1, 1]) {
+      for (const t of [1 / 3, 2 / 3]) {
+        rail.push(boxGeometry(bar * 0.7, railing, bar * 0.7, side * (width / 2 - bar / 2), slab, FRONT_Z + depth * t));
+      }
+    }
+    balcony = {
+      slab: boxGeometry(width, slab, depth, 0, 0, z),
+      railing: mergeGeometries(rail),
+      door: boxGeometry(0.1, 0.15, 0.009, 0, slab, FRONT_Z + 0.0045),
+    };
+  }
+  return balcony;
+}
+
 /** A clickable floor part: 'floor-<n>', shown with the 'floor' card. */
 function floorPart(n) {
   const floor = new THREE.Group();
@@ -133,6 +181,66 @@ function pick(list, rng) {
   return list[Math.floor(rng() * list.length)];
 }
 
+/** A new random plan: colors, and balconies on every upper floor or none. */
+function newPlan(floors, rng) {
+  const plan = { floors, wallColor: pick(WALL_COLORS, rng), trimColor: pick(TRIM_COLORS, rng), balconies: [] };
+  if (rng() < BALCONY_CHANCE) plan.balconies = range(2, floors);
+  return plan;
+}
+
+/** Floor numbers from a to b, both included (none if b < a). */
+const range = (a, b) => Array.from({ length: Math.max(0, b - a + 1) }, (_, i) => a + i);
+
+// --- Plan changes -------------------------------------------------------------
+// Pure functions returning a new plan; City rebuilds the building from it.
+// Floors are numbered from 1 (the lobby); only upper floors have balconies.
+
+/** Whether floor n has a balcony. */
+export function hasBalcony(plan, n) {
+  return (plan.balconies ?? []).includes(n);
+}
+
+/**
+ * The plan with `floors` floors (at least 1), adding or removing them at the
+ * top. New floors get a balcony if the top floor has one.
+ */
+export function withFloors(plan, floors) {
+  const count = Math.max(1, Math.round(floors));
+  let balconies = (plan.balconies ?? []).filter((n) => n <= count);
+  if (count > plan.floors && hasBalcony(plan, plan.floors)) {
+    balconies = [...balconies, ...range(plan.floors + 1, count)];
+  }
+  return { ...plan, floors: count, balconies };
+}
+
+/**
+ * The plan with a new floor n (2 or more), the floors from n up moving one
+ * up. It gets a balcony if the floor below it has one (or, above the lobby,
+ * the floor above it).
+ */
+export function insertFloor(plan, n) {
+  n = Math.min(Math.max(2, n), plan.floors + 1);
+  const neighbor = n - 1 >= 2 ? n - 1 : n;
+  const balconies = (plan.balconies ?? []).map((b) => (b >= n ? b + 1 : b));
+  if (hasBalcony(plan, neighbor)) balconies.push(n);
+  return { ...plan, floors: plan.floors + 1, balconies };
+}
+
+/** The plan without floor n (not the lobby), the floors above it moving one down. */
+export function removeFloor(plan, n) {
+  if (n < 2 || n > plan.floors) return plan;
+  const balconies = (plan.balconies ?? []).filter((b) => b !== n).map((b) => (b > n ? b - 1 : b));
+  return { ...plan, floors: plan.floors - 1, balconies };
+}
+
+/** The plan with or without a balcony on floor n (an upper floor). */
+export function withBalcony(plan, n, on) {
+  if (n < 2 || n > plan.floors) return plan;
+  const balconies = (plan.balconies ?? []).filter((b) => b !== n);
+  if (on) balconies.push(n);
+  return { ...plan, balconies };
+}
+
 /** Total height of a building with this many floors, roof slab included (not the parapet). */
 export function buildingHeight(floors) {
   return GROUND + LOBBY_HEIGHT + (floors - 1) * FLOOR_HEIGHT;
@@ -140,9 +248,10 @@ export function buildingHeight(floors) {
 
 /**
  * Creates a building lot. Options:
- * - `plan`: { floors, wallColor, trimColor } from an earlier version of the
- *   same building, so it keeps its look when floors are added; picked at
- *   random if omitted
+ * - `plan`: { floors, wallColor, trimColor, balconies } from an earlier
+ *   version of the same building, so it keeps its look when floors are
+ *   added; picked at random if omitted. `balconies` lists the floors that
+ *   have one
  * - `floors`: for a new plan, how many floors, the lobby included (at least 1)
  * - `facing`: 0–3 quarter turns, which side the street is on, as for houses
  * - `rng`: random function
@@ -150,14 +259,17 @@ export function buildingHeight(floors) {
  * 'building' (forecourt and roof) and 'floor-1' … 'floor-<floors>'.
  */
 export function createBuilding({ plan, floors = 4, facing = 0, rng = Math.random } = {}) {
-  plan ??= { floors, wallColor: pick(WALL_COLORS, rng), trimColor: pick(TRIM_COLORS, rng) };
+  plan ??= newPlan(floors, rng);
   const count = Math.max(1, Math.round(plan.floors));
+  const balconies = new Set(plan.balconies ?? []);
   const trim = material(plan.trimColor);
   const wall = material(plan.wallColor);
 
   const lot = new THREE.Group();
   lot.name = 'building';
-  Object.assign(lot.userData, { plan: { ...plan, floors: count } });
+  Object.assign(lot.userData, {
+    plan: { ...plan, floors: count, balconies: [...balconies].filter((n) => n >= 2 && n <= count).sort((a, b) => a - b) },
+  });
 
   // The building as a whole: forecourt and roof (its outline spans every floor).
   const building = new THREE.Group();
@@ -176,6 +288,10 @@ export function createBuilding({ plan, floors = 4, facing = 0, rng = Math.random
     const floor = floorPart(n);
     floor.position.y = buildingHeight(n - 1);
     floor.add(mesh(geometry.wall, wall), mesh(geometry.glass, MAT.glass()), mesh(geometry.band, trim));
+    if (balconies.has(n)) {
+      const b = balconyGeometry();
+      floor.add(mesh(b.slab, MAT.slab()), mesh(b.railing, MAT.railing()), mesh(b.door, MAT.glass()));
+    }
     lot.add(floor);
   }
 

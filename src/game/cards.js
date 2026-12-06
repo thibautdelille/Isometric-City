@@ -2,7 +2,8 @@
 // the Select tool. Add a field or an action below and it shows up on the card.
 // There is one card per clickable part of a lot: 'house', 'garage',
 // 'garage-slot' (the empty spot next to a house that has no garage) and 'car';
-// one for a building, 'building' (its plan is { floors, wallColor, trimColor }),
+// one for a building, 'building' (its plan is { floors, wallColor, trimColor,
+// balconies: [floor numbers] }),
 // and one shared by each of its floors, 'floor';
 // and one for a train station, 'station' (its lot is the station, with
 // userData { name, facing }, and it has no plan).
@@ -33,6 +34,7 @@
 // garage is added), so ctx always describes the lot as it is now.
 
 import { CAR_COLOR_NAMES, CAR_LABELS } from '../assets/car.js';
+import { hasBalcony } from '../assets/building.js';
 
 const STAGE_LABELS = { foundation: 'Foundation', framing: 'Framing', complete: 'Complete' };
 const STREET_SIDES = ['South', 'East', 'North', 'West']; // by facing: +Z, +X, -Z, -X
@@ -101,6 +103,7 @@ export const CARDS = {
     subtitle: `Lot ${ctx.x}, ${ctx.z}`,
     fields: [
       { label: 'Floors', value: String(ctx.plan.floors) },
+      { label: 'Balconies', value: String(ctx.plan.balconies?.length ?? 0) },
       { label: 'Faces', value: () => STREET_SIDES[ctx.lot.userData.facing] },
     ],
     actions: [
@@ -120,21 +123,30 @@ export const CARDS = {
   floor: (ctx) => {
     const n = ctx.group.userData.floor;
     const { floors } = ctx.plan;
-    const setFloors = (count, select) => {
-      if (ctx.city.setBuildingFloors(ctx.x, ctx.z, count)) ctx.select(`floor-${select}`);
-    };
+    const balcony = hasBalcony(ctx.plan, n);
+    // After a change, keep a floor selected: `select` is the floor's new number.
+    const change = (done, select) => { if (done) ctx.select(`floor-${select}`); };
     return {
       title: n === 1 ? 'Lobby' : `Floor ${n}`,
       subtitle: `${floors}-floor building · Lot ${ctx.x}, ${ctx.z}`,
       fields: [
         { label: 'Floor', value: `${n} of ${floors}` },
         { label: 'Level', value: n === 1 ? 'Ground floor' : n === floors ? 'Top floor' : 'Upper floor' },
+        n > 1 && { label: 'Balcony', value: balcony ? 'Yes' : 'No' },
       ],
       actions: [
-        { label: 'Add floor above', variant: 'primary', onClick: () => setFloors(floors + 1, n + 1) },
-        // Floors are all alike: removing one lowers everything above it, so the
-        // floor now at this number stays selected (the one below, for the top floor).
-        n > 1 && { label: 'Remove this floor', onClick: () => setFloors(floors - 1, Math.min(n, floors - 1)) },
+        n > 1 && {
+          label: balcony ? 'Remove balcony' : 'Add balcony',
+          variant: balcony ? undefined : 'primary',
+          onClick: () => change(ctx.city.setBalcony(ctx.x, ctx.z, n, !balcony), n),
+        },
+        { label: 'Add floor above', onClick: () => change(ctx.city.insertBuildingFloor(ctx.x, ctx.z, n + 1), n + 1) },
+        // The floors above move down one: the one now at this number stays
+        // selected (the one below, for the top floor).
+        n > 1 && {
+          label: 'Remove this floor',
+          onClick: () => change(ctx.city.removeBuildingFloor(ctx.x, ctx.z, n), Math.min(n, floors - 1)),
+        },
         { label: 'View building', onClick: () => ctx.select('building') },
       ],
     };
