@@ -14,6 +14,7 @@ const QUARTER_TURN = Math.PI / 2;
 export class IsoCamera {
   constructor(domElement, { viewSize = 24, minZoom = 0.3, maxZoom = 5 } = {}) {
     this.dom = domElement;
+    this.elevation = ELEVATION;
     this.viewSize = viewSize; // world units visible vertically at zoom = 1
     this.minZoom = minZoom;
     this.maxZoom = maxZoom;

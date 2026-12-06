@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { IsoCamera } from './core/IsoCamera.js';
+import { Sun } from './core/Sun.js';
 import { World } from './world/World.js';
 import { TileCursor } from './world/TileCursor.js';
 import './style.css';
@@ -22,15 +23,8 @@ scene.background = new THREE.Color(0x1b1f2a);
 const hemi = new THREE.HemisphereLight(0xdfe9ff, 0x3b4a2a, 1.2);
 scene.add(hemi);
 
-const sun = new THREE.DirectionalLight(0xffffff, 2);
-sun.position.set(WORLD_SIZE * 0.75, 60, WORLD_SIZE * 0.25);
-sun.target.position.set(WORLD_SIZE / 2, 0, WORLD_SIZE / 2);
-sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-const s = WORLD_SIZE * 0.75;
-Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 200 });
-sun.shadow.bias = -0.0005;
-scene.add(sun, sun.target);
+const sun = new Sun();
+sun.addTo(scene);
 
 // --- World ------------------------------------------------------------------
 const world = new World(WORLD_SIZE);
@@ -93,8 +87,9 @@ window.addEventListener('resize', () => {
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   iso.update(clock.getDelta());
+  sun.update(iso);
   renderer.render(scene, iso.camera);
 });
 
 // Handy for poking at the world from the devtools console.
-window.city = { scene, world, iso, renderer };
+window.city = { scene, world, iso, sun, renderer };
