@@ -1,6 +1,23 @@
 import * as THREE from 'three';
 
 /**
+ * By default three.js draws a mesh's back faces into the shadow map. For an
+ * object standing on the ground, those back faces meet the ground at the same
+ * depth, so the depth bias lets a thin lit strip show where the wall touches
+ * the ground. Casting from the front faces keeps the shadow flush with the base.
+ * A material that already sets shadowSide keeps its own value.
+ */
+function prepareShadows(object) {
+  object.traverse((child) => {
+    if (!child.isMesh) return;
+    const materials = Array.isArray(child.material) ? child.material : [child.material];
+    for (const material of materials) {
+      if (material.shadowSide == null) material.shadowSide = THREE.FrontSide;
+    }
+  });
+}
+
+/**
  * A square grid of 1×1 tiles on the XZ plane.
  * Tile (x, z) covers [x, x + 1] × [z, z + 1]; its center is (x + 0.5, 0, z + 0.5).
  *
@@ -47,6 +64,7 @@ export class World {
     const tile = this.getTile(x, z);
     if (!tile) return null;
     this.remove(x, z);
+    prepareShadows(object);
     this.tileCenter(x, z, object.position);
     tile.object = object;
     this.objects.add(object);
