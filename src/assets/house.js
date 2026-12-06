@@ -146,51 +146,12 @@ function tree(x, z) {
   return group;
 }
 
-/**
- * Creates a house lot. `rng` lets callers make the result deterministic;
- * `facing` (0–3 quarter turns) sets which side the street is on, random by default.
- * Returns a THREE.Group whose origin is the tile center on the ground.
- */
-export function createHouse({ rng = Math.random, facing } = {}) {
-  const wallMat = material(pick(WALL_COLORS, rng));
-  const roofMat = material(pick(ROOF_COLORS, rng));
-  const lot = new THREE.Group();
-  lot.name = 'house';
-
-  // --- Ground layer: lawn, sidewalk, driveway, path -------------------------
-  const lawnDepth = LOT_FRONT + 0.49;
-  lot.add(box(0.98, 0.01, lawnDepth, MAT.lawn(), 0, 0, LOT_FRONT - lawnDepth / 2));
-  lot.add(box(1, 0.016, SIDEWALK_DEPTH, MAT.sidewalk(), 0, 0, LOT_FRONT + SIDEWALK_DEPTH / 2));
-
-  const drivewayLength = LOT_FRONT - FRONT_Z;
-  lot.add(box(0.19, 0.014, drivewayLength, MAT.concrete(), GARAGE.x, 0, FRONT_Z + drivewayLength / 2));
-
-  const doorX = HOUSE.x - 0.08;
-  lot.add(box(0.065, 0.013, drivewayLength, MAT.path(), doorX, 0, FRONT_Z + drivewayLength / 2));
-
-  // --- House ------------------------------------------------------------------
-  lot.add(box(HOUSE.width + 0.03, FOUNDATION, HOUSE.depth + 0.03, MAT.foundation(), HOUSE.x, 0, HOUSE.z));
-  const house = gabledBuilding({ ...HOUSE, wallMat, roofMat });
-  house.group.position.set(HOUSE.x, FOUNDATION, HOUSE.z);
-  lot.add(house.group);
-
-  const top = FOUNDATION + HOUSE.wallHeight;
-  lot.add(box(0.065, 0.2, 0.065, MAT.chimney(), HOUSE.x - HOUSE.width * 0.25, top, HOUSE.z - HOUSE.depth * 0.2));
-
-  // Door and windows. The +X wall is covered by the garage, so no window there.
-  const doorH = 0.17;
-  lot.add(box(0.085, doorH, 0.016, MAT.door(), doorX, FOUNDATION, FRONT_Z + 0.004));
-  const windowY = FOUNDATION + HOUSE.wallHeight * 0.58;
-  const backZ = HOUSE.z - HOUSE.depth / 2 - 0.004;
-  const leftX = HOUSE.x - HOUSE.width / 2 - 0.004;
-  lot.add(windowMesh(HOUSE.x + 0.1, windowY, FRONT_Z + 0.004));
-  lot.add(windowMesh(HOUSE.x - 0.11, windowY, backZ, Math.PI));
-  lot.add(windowMesh(HOUSE.x + 0.11, windowY, backZ, Math.PI));
-  lot.add(windowMesh(leftX, windowY, HOUSE.z, -Math.PI / 2));
-
-  // --- Garage (ridge runs front-to-back) --------------------------------------
+/** Attached garage on the house's +X side, with its driveway. */
+function addGarage(lot, wallMat, roofMat) {
   // Extends 0.015 past the garage's outer and back walls, like the house's.
   lot.add(box(GARAGE.width + 0.015, FOUNDATION, GARAGE.depth + 0.03, MAT.foundation(), GARAGE.x + 0.0075, 0, GARAGE.z));
+
+  // Ridge runs front-to-back.
   const garage = gabledBuilding({
     width: GARAGE.depth, // ridge length
     depth: GARAGE.width,
@@ -209,6 +170,63 @@ export function createHouse({ rng = Math.random, facing } = {}) {
   lot.add(box(doorW, doorTall, 0.012, MAT.garageDoor(), GARAGE.x, FOUNDATION, doorZ));
   for (let i = 1; i <= 3; i++) {
     lot.add(box(doorW, 0.005, 0.016, MAT.garageDoorLine(), GARAGE.x, FOUNDATION + (doorTall * i) / 4, doorZ));
+  }
+
+  const drivewayLength = LOT_FRONT - FRONT_Z;
+  lot.add(box(0.19, 0.014, drivewayLength, MAT.concrete(), GARAGE.x, 0, FRONT_Z + drivewayLength / 2));
+}
+
+/** Share of randomly generated lots that get a garage. */
+const GARAGE_CHANCE = 0.6;
+
+/**
+ * Creates a house lot. Options:
+ * - `rng`: random function, to make the result deterministic
+ * - `facing`: 0–3 quarter turns, which side the street is on (random by default)
+ * - `garage`: whether the lot has a garage and driveway (random by default)
+ * Returns a THREE.Group whose origin is the tile center on the ground.
+ */
+export function createHouse({ rng = Math.random, facing, garage } = {}) {
+  const wallMat = material(pick(WALL_COLORS, rng));
+  const roofMat = material(pick(ROOF_COLORS, rng));
+  const hasGarage = garage ?? rng() < GARAGE_CHANCE;
+  const lot = new THREE.Group();
+  lot.name = hasGarage ? 'house-with-garage' : 'house';
+
+  // --- Ground layer: lawn, sidewalk, front path --------------------------------
+  const lawnDepth = LOT_FRONT + 0.49;
+  lot.add(box(0.98, 0.01, lawnDepth, MAT.lawn(), 0, 0, LOT_FRONT - lawnDepth / 2));
+  lot.add(box(1, 0.016, SIDEWALK_DEPTH, MAT.sidewalk(), 0, 0, LOT_FRONT + SIDEWALK_DEPTH / 2));
+
+  const doorX = HOUSE.x - 0.08;
+  const pathLength = LOT_FRONT - FRONT_Z;
+  lot.add(box(0.065, 0.013, pathLength, MAT.path(), doorX, 0, FRONT_Z + pathLength / 2));
+
+  // --- House ------------------------------------------------------------------
+  lot.add(box(HOUSE.width + 0.03, FOUNDATION, HOUSE.depth + 0.03, MAT.foundation(), HOUSE.x, 0, HOUSE.z));
+  const house = gabledBuilding({ ...HOUSE, wallMat, roofMat });
+  house.group.position.set(HOUSE.x, FOUNDATION, HOUSE.z);
+  lot.add(house.group);
+
+  const top = FOUNDATION + HOUSE.wallHeight;
+  lot.add(box(0.065, 0.2, 0.065, MAT.chimney(), HOUSE.x - HOUSE.width * 0.25, top, HOUSE.z - HOUSE.depth * 0.2));
+
+  // Door and windows. With a garage, the +X wall is covered, so no window there.
+  const doorH = 0.17;
+  lot.add(box(0.085, doorH, 0.016, MAT.door(), doorX, FOUNDATION, FRONT_Z + 0.004));
+  const windowY = FOUNDATION + HOUSE.wallHeight * 0.58;
+  const backZ = HOUSE.z - HOUSE.depth / 2 - 0.004;
+  const leftX = HOUSE.x - HOUSE.width / 2 - 0.004;
+  lot.add(windowMesh(HOUSE.x + 0.1, windowY, FRONT_Z + 0.004));
+  lot.add(windowMesh(HOUSE.x - 0.11, windowY, backZ, Math.PI));
+  lot.add(windowMesh(HOUSE.x + 0.11, windowY, backZ, Math.PI));
+  lot.add(windowMesh(leftX, windowY, HOUSE.z, -Math.PI / 2));
+
+  if (hasGarage) {
+    addGarage(lot, wallMat, roofMat);
+  } else {
+    const rightX = HOUSE.x + HOUSE.width / 2 + 0.004;
+    lot.add(windowMesh(rightX, windowY, HOUSE.z, Math.PI / 2));
   }
 
   // --- Front yard -------------------------------------------------------------
