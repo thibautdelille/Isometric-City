@@ -13,9 +13,10 @@ import { box, material, mesh } from './kit.js';
 // rest (forecourt and roof) is the 'building' part. Upper floors share their
 // geometry, so a tall tower only costs a few draw calls per floor.
 //
-// Any upper floor can have a balcony on the street side: a slab with a
-// railing in front of the windows and a glass door. Which floors have one is
-// part of the plan, so it survives floors being added or removed.
+// Any upper floor can have a balcony on the street side: a slab in the wall
+// color with a railing in the trim color, in front of the windows, and a
+// glass door. Which floors have one is part of the plan, so it survives
+// floors being added or removed.
 //
 // Local coordinates: origin at the tile center on the ground, front (street
 // side) toward +Z, like a house lot.
@@ -39,8 +40,6 @@ const MAT = {
   roof: () => material(0x8f9298),
   equipment: () => material(0xb7bbc0),
   tank: () => material(0x8a6a4a),
-  slab: () => material(0xc4c6c9),
-  railing: () => material(0x3a3f45, { roughness: 0.5, metalness: 0.4 }),
 };
 
 /** Share of new buildings that get a balcony on every upper floor. */
@@ -290,7 +289,8 @@ export function createBuilding({ plan, floors = 4, facing = 0, rng = Math.random
     floor.add(mesh(geometry.wall, wall), mesh(geometry.glass, MAT.glass()), mesh(geometry.band, trim));
     if (balconies.has(n)) {
       const b = balconyGeometry();
-      floor.add(mesh(b.slab, MAT.slab()), mesh(b.railing, MAT.railing()), mesh(b.door, MAT.glass()));
+      // In the building's colors: the slab like its walls, the railing like its trim.
+      floor.add(mesh(b.slab, wall), mesh(b.railing, trim), mesh(b.door, MAT.glass()));
     }
     lot.add(floor);
   }
