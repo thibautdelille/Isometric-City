@@ -14,7 +14,7 @@ npm run dev
 - **Road**: left-drag to lay a road (L-shaped, previewed until you release)
 - **Rail**: the same for railway track; rails connect to neighboring rails with straights, curves and junctions
 - **House**: click an empty tile next to a road; the house faces that road and is built in stages (foundation, framing, complete) over about 10 seconds. A house whose road is bulldozed turns to another adjacent road, or to the next road built beside it
-- **Station**: click to place a train station on 4 empty tiles in a row (the tile under the pointer is the second); **R** turns it a quarter turn. Its platform runs along the back edge: lay rails along that side so trains stop at it.
+- **Station**: click to place a train station on 4 empty tiles in a row (the tile under the pointer is the second); **R** turns it a quarter turn. Its platform runs along the back edge: lay rails along that side so trains stop at it. Straight track along the platform is shifted up against it (easing over in an S-bend on the platform's end tiles), so trains stop right at the platform edge.
 - **Trains**: a station with rails along its whole platform gets a train, starting there. Trains follow the track (straight on at junctions, around curves), stop at every station they pass with their middle at the station's middle, wait 4 seconds, and turn around at the end of a line. Bulldozing track under a train removes it; its station gets a new one once the track is back Its platform boards show the town's name (random at start; **Rename town** on the station's card changes it)
 - **Bulldoze**: click or drag to clear tiles (any tile of a station removes all 4)
 - **Right / middle drag**, **Space + left drag** or **WASD / arrows**: pan
@@ -37,7 +37,7 @@ npm run dev
 - `src/ui/Card.js`: the card's DOM (title, fields, actions) and positioning
 - `src/assets/road.js`: `createRoad(mask)`, a road tile drawn from which neighbors are roads (straight, bend, T, crossing, dead end). Sidewalks belong to road tiles: every side that does not continue into another road gets one, and corners wrap around blocks
 - `src/assets/kit.js`: shared building blocks (cached materials, boxes, gabled buildings, windows)
-- `src/assets/rail.js`: `createRail(mask)`, a rail tile (ballast, sleepers, rails) drawn from which neighbors are rails: straight, quarter-circle curve, junction or crossing
+- `src/assets/rail.js`: `createRail(mask)`, a rail tile (ballast, sleepers, rails) drawn from which neighbors are rails: straight, quarter-circle curve, junction or crossing; `createRail(mask, shift)` shifts a straight track sideways beside a platform
 - `src/assets/station.js`: `createStation({ name, facing })`, a 4×1 station without track: platform with canopy and benches along the back edge, station building with a clock, a forecourt with lamps on the street side, a parking lot with a few parked cars at each end, and name boards on the platform; `stationFootprint(x, z, facing)` gives its tiles
 - `src/assets/train.js`: `createTrainCar({ cab })`, a commuter train car (a cab with a sloped nose, or a middle car with a pantograph)
 - `src/assets/car.js`: `createCar({ type, color })`, a low-poly `suv`, `pickup` or `van`; `pickCar(rng)` picks a random type and color. Every lot has one: parked nose-in on a finished driveway, otherwise at the curb of the street in front (hidden if there's no road there)

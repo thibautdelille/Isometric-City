@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { box, gabledBuilding, material, mesh, windowMesh } from './kit.js';
 import { createCar, pickCar } from './car.js';
+import { DIRECTIONS } from './road.js';
 
 // A train station covering a strip of 4×1 tiles: a raised platform along
 // the back edge, the station building in the middle, and a forecourt on the
@@ -309,6 +310,25 @@ export function createStation({ name, facing = 0 }) {
 
   root.rotation.y = facing * (Math.PI / 2);
   return root;
+}
+
+/**
+ * The tiles along a station's platform side, where its track goes: for a
+ * station covering `area` with this facing, the 4 tiles beyond its back edge,
+ * in order along `forward` (the direction index of +X or +Z, along the strip).
+ * `normal` points from those tiles toward the platform, and `key` names the
+ * station by its lowest tile.
+ */
+export function stationPlatform(area, facing) {
+  const front = [2, 1, 0, 3][facing]; // direction index the street side faces
+  const back = DIRECTIONS[(front + 2) % 4];
+  const forward = facing % 2 === 0 ? 1 : 2; // E (+X) or S (+Z)
+  const tiles = area
+    .map((t) => ({ x: t.x + back.dx, z: t.z + back.dz }))
+    .sort((a, b) => (forward === 1 ? a.x - b.x : a.z - b.z));
+  const { dx, dz } = DIRECTIONS[front];
+  const key = `${Math.min(...area.map((t) => t.x))},${Math.min(...area.map((t) => t.z))}`;
+  return { key, tiles, forward, normal: { dx, dz } };
 }
 
 /** The tiles a station covers when placed at (x, z) with this facing: 4 in a row, (x, z) the second. */

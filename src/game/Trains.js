@@ -1,5 +1,7 @@
 import { DIRECTIONS } from '../assets/road.js';
 import { createTrainCar, TRAIN_CAR } from '../assets/train.js';
+import { shiftedPoint } from '../assets/rail.js';
+import { stationPlatform } from '../assets/station.js';
 import { prepareShadows } from '../world/World.js';
 
 // Trains running on rail tiles.
@@ -7,7 +9,7 @@ import { prepareShadows } from '../world/World.js';
 // A train's path is a list of segments, one per rail tile it crosses: from
 // the middle of the side it enters by to the middle of the side it leaves
 // by, straight across or around a quarter circle (the same shapes rail.js
-// draws). `s` is the head's distance from the start of the first segment;
+// draws, including track shifted up against a platform). `s` is the head's distance from the start of the first segment;
 // each car sits a fixed distance behind it. Segments are added a few tiles
 // ahead of the head, so the train knows in time where to brake, and dropped
 // once the tail has passed them.
@@ -38,12 +40,35 @@ function sideMiddle(x, z, d) {
   return { x: x + 0.5 + dx * 0.5, z: z + 0.5 + dz * 0.5 };
 }
 
-/** Path across tile (x, z) from side `from` to side `to` (direction indices). */
-function segment(x, z, from, to) {
+/**
+ * Path across tile (x, z) from side `from` to side `to` (direction indices),
+ * following the tile's track: `shift` is its rail's userData.shift, if any.
+ * `at(d)` gives the point at distance d along it; `endKey` names the middle
+ * of the side it leaves by (where stations' middles are matched).
+ */
+function segment(x, z, from, to, shift = null) {
   const a = sideMiddle(x, z, from);
   const b = sideMiddle(x, z, to);
+  const endKey = pointKey(b);
+  if (to === opposite(from) && shift) {
+    // From the entry end of the shifted track (a = ±0.5) to the other end.
+    const alongX = shift.normal.dx === 0;
+    const { dx, dz } = DIRECTIONS[from];
+    const start = (alongX ? dx : dz) * 0.5;
+    const point = (u) => {
+      const p = shiftedPoint(shift, start - 2 * start * u);
+      return { x: x + 0.5 + p.x, z: z + 0.5 + p.z };
+    };
+    let length = 0;
+    for (let i = 0; i < 16; i++) {
+      const p = point(i / 16);
+      const q = point((i + 1) / 16);
+      length += Math.hypot(q.x - p.x, q.z - p.z);
+    }
+    return { x, z, from, to, endKey, length, at: (t) => point(t / length) };
+  }
   if (to === opposite(from)) {
-    return { x, z, from, to, length: 1, at: (t) => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }) };
+    return { x, z, from, to, endKey, length: 1, at: (t) => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }) };
   }
   // Quarter circle of radius 0.5 around the tile corner between the two sides.
   const f = DIRECTIONS[from];
@@ -55,7 +80,7 @@ function segment(x, z, from, to) {
   if (t0 - t1 > Math.PI) t1 += 2 * Math.PI;
   const length = Math.PI / 4;
   return {
-    x, z, from, to, length,
+    x, z, from, to, endKey, length,
     at: (t) => {
       const angle = t0 + ((t1 - t0) * t) / length;
       return { x: c.x + 0.5 * Math.cos(angle), z: c.z + 0.5 * Math.sin(angle) };
@@ -108,19 +133,18 @@ export class Trains {
   }
 
   /**
-   * The rail tiles along a station's platform (its back edge), in order along
-   * the `forward` direction, or null unless all 4 are rails.
+   * The rail tiles along a station's platform, in order along the `forward`
+   * direction, or null unless all 4 are rails.
    */
   #describeStation(area, facing) {
-    const front = [2, 1, 0, 3][facing]; // direction index the street side faces
-    const back = DIRECTIONS[opposite(front)];
-    const forward = facing % 2 === 0 ? 1 : 2; // E (+X) or S (+Z): along the strip
-    const platform = area
-      .map((t) => ({ x: t.x + back.dx, z: t.z + back.dz }))
-      .sort((a, b) => (forward === 1 ? a.x - b.x : a.z - b.z));
-    if (!platform.every((p) => this.city.isRail(p.x, p.z))) return null;
-    const key = `${Math.min(...area.map((t) => t.x))},${Math.min(...area.map((t) => t.z))}`;
-    return { key, platform, forward };
+    const { key, tiles, forward } = stationPlatform(area, facing);
+    if (!tiles.every((p) => this.city.isRail(p.x, p.z))) return null;
+    return { key, platform: tiles, forward };
+  }
+
+  /** segment() across a rail tile, following its track. */
+  #segment(x, z, from, to) {
+    return segment(x, z, from, to, this.world.getTile(x, z)?.object?.userData.shift ?? null);
   }
 
   /** A new train standing at a station's platform, about to leave. */
@@ -128,10 +152,10 @@ export class Trains {
     const { platform: [p0, p1, p2, p3], forward } = station;
     const back = opposite(forward);
     const segments = [
-      segment(p0.x, p0.z, this.#exit(p0.x, p0.z, forward), forward),
-      segment(p1.x, p1.z, back, forward),
-      segment(p2.x, p2.z, back, forward),
-      segment(p3.x, p3.z, back, this.#exit(p3.x, p3.z, back)),
+      this.#segment(p0.x, p0.z, this.#exit(p0.x, p0.z, forward), forward),
+      this.#segment(p1.x, p1.z, back, forward),
+      this.#segment(p2.x, p2.z, back, forward),
+      this.#segment(p3.x, p3.z, back, this.#exit(p3.x, p3.z, back)),
     ];
     const cars = Array.from({ length: CARS }, (_, i) => {
       const car = createTrainCar({ cab: i === 0 || i === CARS - 1 });
@@ -143,7 +167,7 @@ export class Trains {
     const train = {
       home: station.key,
       segments,
-      s: segments[0].length + 1 + LENGTH / 2, // middle of the train at the station's middle
+      s: segments[0].length + segments[1].length + LENGTH / 2, // middle of the train at the station's middle
       speed: 0,
       wait: 2,
       reverseAfterWait: false,
@@ -181,7 +205,7 @@ export class Trains {
     const z = last.z + dz;
     if (!this.city.isRail(x, z)) return null;
     const from = opposite(last.to);
-    return segment(x, z, from, this.#exit(x, z, from));
+    return this.#segment(x, z, from, this.#exit(x, z, from));
   }
 
   #length(train) {
@@ -236,7 +260,7 @@ export class Trains {
   #reverse(train) {
     const total = this.#length(train);
     const tail = train.s - LENGTH;
-    train.segments = train.segments.reverse().map((seg) => segment(seg.x, seg.z, seg.to, seg.from));
+    train.segments = train.segments.reverse().map((seg) => this.#segment(seg.x, seg.z, seg.to, seg.from));
     train.s = total - tail;
     train.lastStop = null; // so it stops again at a station it just left
   }
@@ -249,7 +273,7 @@ export class Trains {
     let best = null;
     for (const seg of train.segments) {
       end += seg.length;
-      const station = this.stops.get(pointKey(seg.at(seg.length)));
+      const station = this.stops.get(seg.endKey);
       if (!station || station === train.lastStop) continue;
       const at = end + LENGTH / 2; // head position with the train's middle there
       if (at > train.s + 1e-4 && (!best || at < best.at)) best = { at, station };
