@@ -59,24 +59,30 @@ export class World {
     return out.set(x + 0.5, 0, z + 0.5);
   }
 
-  /** Places an object on a tile (replacing any existing one). Returns the tile. */
-  place(x, z, object) {
+  /**
+   * Places an object on a tile (replacing any existing one) and sets the
+   * tile's type, e.g. 'road' or 'house'. Returns the tile.
+   */
+  place(x, z, object, type = 'building') {
     const tile = this.getTile(x, z);
     if (!tile) return null;
     this.remove(x, z);
     prepareShadows(object);
     this.tileCenter(x, z, object.position);
     tile.object = object;
+    tile.type = type;
     this.objects.add(object);
     return tile;
   }
 
+  /** Clears a tile back to grass. Returns the removed object, if any. */
   remove(x, z) {
     const tile = this.getTile(x, z);
     if (!tile?.object) return null;
     const object = tile.object;
     this.objects.remove(object);
     tile.object = null;
+    tile.type = 'grass';
     return object;
   }
 

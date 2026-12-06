@@ -9,17 +9,25 @@ npm run dev
 
 ## Controls
 
-- **Drag** (left/middle mouse) or **WASD / arrows**: pan
+- **1 / 2 / 3** or the toolbar: Road, House, Bulldoze
+- **Road**: left-drag to lay a road (L-shaped, previewed until you release)
+- **House**: click an empty tile next to a road; the house faces that road
+- **Bulldoze**: click or drag to clear tiles
+- **Right / middle drag**, **Space + left drag** or **WASD / arrows**: pan
 - **Wheel**: zoom toward the cursor
 - **Q / E**: rotate the view 90°
-- **Click**: place / remove a house
+- **Esc**: cancel a road drag
 
 ## Layout
 
 - `src/core/IsoCamera.js`: orthographic camera at the isometric angle, with pan, zoom and rotation
-- `src/world/World.js`: 64×64 tile grid. Tile `(x, z)` covers `[x, x+1] × [z, z+1]`. Use `world.place(x, z, object3d)` and `world.remove(x, z)` to add assets.
-- `src/world/TileCursor.js`: hover highlight
+- `src/core/Sun.js`: directional light whose shadow area follows the camera
+- `src/world/World.js`: 64×64 tile grid. Tile `(x, z)` covers `[x, x+1] × [z, z+1]` and has a `type` (`grass`, `road`, `house`). `world.place(x, z, object3d, type)` and `world.remove(x, z)` set its contents.
+- `src/world/TileCursor.js`: hover highlight (white = OK, red = not allowed, orange = bulldoze)
+- `src/game/City.js`: building rules: roads connect to neighbors, houses need an adjacent road and face it, bulldozing reconnects roads
+- `src/game/Tools.js`: toolbar, mouse handling and the road preview
+- `src/assets/road.js`: `createRoad(mask)`, a road tile drawn from which neighbors are roads (straight, bend, T, crossing, dead end)
 - `src/assets/house.js`: `createHouse({ rng, facing, garage })`, a house lot (house, front yard, sidewalk, and optionally a garage with driveway) with random colors. `facing` is 0–3 quarter turns; `facing` and `garage` are random if omitted (60% get a garage)
-- `src/main.js`: renderer, lights, picking and the render loop
+- `src/main.js`: renderer, lights and the render loop
 
-`window.city` exposes `{ scene, world, iso, sun, renderer, createHouse }` in the browser console for debugging.
+`window.game` exposes `{ scene, world, city, tools, iso, sun, renderer }` in the browser console for debugging.

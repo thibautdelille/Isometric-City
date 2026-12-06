@@ -3,7 +3,8 @@ import { IsoCamera } from './core/IsoCamera.js';
 import { Sun } from './core/Sun.js';
 import { World } from './world/World.js';
 import { TileCursor } from './world/TileCursor.js';
-import { createHouse } from './assets/house.js';
+import { City } from './game/City.js';
+import { Tools } from './game/Tools.js';
 import './style.css';
 
 const WORLD_SIZE = 64;
@@ -39,37 +40,17 @@ const iso = new IsoCamera(renderer.domElement);
 iso.setBounds(0, WORLD_SIZE, 0, WORLD_SIZE);
 iso.lookAt(WORLD_SIZE / 2, WORLD_SIZE / 2);
 
-// --- Tile picking -----------------------------------------------------------
-const tileInfo = document.getElementById('tile-info');
-
-renderer.domElement.addEventListener('pointermove', (e) => {
-  const point = iso.screenToGround(e.clientX, e.clientY);
-  const tile = point && world.worldToTile(point);
-  if (tile && world.inBounds(tile.x, tile.z)) {
-    cursor.moveTo(tile.x, tile.z);
-    tileInfo.textContent = `Tile: ${tile.x}, ${tile.z}`;
-  } else {
-    cursor.hide();
-    tileInfo.textContent = 'Tile: —';
-  }
-});
-
-renderer.domElement.addEventListener('pointerleave', () => {
-  cursor.hide();
-});
-
-// Click a tile to place / remove a house.
-renderer.domElement.addEventListener('pointerup', (e) => {
-  if (e.button !== 0 || iso.lastDragMoved) return;
-  const point = iso.screenToGround(e.clientX, e.clientY);
-  if (!point) return;
-  const { x, z } = world.worldToTile(point);
-  if (!world.inBounds(x, z)) return;
-  if (world.getTile(x, z).object) {
-    world.remove(x, z);
-  } else {
-    world.place(x, z, createHouse());
-  }
+// --- City & tools -----------------------------------------------------------
+const city = new City(world);
+const tools = new Tools({
+  dom: renderer.domElement,
+  iso,
+  world,
+  city,
+  cursor,
+  scene,
+  toolbar: document.getElementById('toolbar'),
+  tileInfo: document.getElementById('tile-info'),
 });
 
 // --- Resize & loop ----------------------------------------------------------
@@ -86,4 +67,4 @@ renderer.setAnimationLoop(() => {
 });
 
 // Handy for poking at the world from the devtools console.
-window.city = { scene, world, iso, sun, renderer, createHouse };
+window.game = { scene, world, city, tools, iso, sun, renderer };

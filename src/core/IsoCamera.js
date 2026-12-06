@@ -6,7 +6,7 @@ const QUARTER_TURN = Math.PI / 2;
 
 /**
  * Orthographic camera locked to an isometric angle, with:
- * - drag to pan (left or middle mouse / one finger)
+ * - right / middle drag, or Space + left drag, to pan
  * - wheel to zoom toward the cursor
  * - Q / E to rotate the view in 90° steps (animated)
  * - arrow keys / WASD to pan
@@ -33,6 +33,11 @@ export class IsoCamera {
 
     this.#bindEvents();
     this.resize();
+  }
+
+  /** Middle or right drag pans; so does left drag while Space is held. */
+  isPanButton(e) {
+    return e.button === 1 || e.button === 2 || (e.button === 0 && this.keys.has('Space'));
   }
 
   setBounds(minX, maxX, minZ, maxZ) {
@@ -129,7 +134,7 @@ export class IsoCamera {
     el.addEventListener('contextmenu', (e) => e.preventDefault());
 
     el.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 && e.button !== 1) return;
+      if (!this.isPanButton(e)) return;
       const start = this.screenToGround(e.clientX, e.clientY);
       if (!start) return;
       this.drag = { id: e.pointerId, anchor: start, moved: false, x: e.clientX, y: e.clientY };
@@ -150,7 +155,6 @@ export class IsoCamera {
 
     const endDrag = (e) => {
       if (!this.drag || this.drag.id !== e.pointerId) return;
-      this.lastDragMoved = this.drag.moved;
       this.drag = null;
     };
     el.addEventListener('pointerup', endDrag);
