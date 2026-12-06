@@ -3,8 +3,10 @@ import { partOf } from '../assets/house.js';
 import { CARDS } from './cards.js';
 
 /**
- * Hover and selection of buildings (a lot's 'house' or 'garage' part), with
- * an outline box around each and a card for the selected one.
+ * Hover and selection of a lot's parts ('house', 'garage', or 'garage-slot',
+ * the empty spot of a house without a garage), with an outline box around
+ * each and a card for the selected one. A garage slot also shows its
+ * see-through ghost garage while hovered or selected.
  * A target is { x, z, part }: the lot's tile and which part of it.
  */
 export class Selection {
@@ -13,6 +15,7 @@ export class Selection {
     this.hovered = null;
     this.selected = null;
     this.renderedLot = null; // lot object the card was last rendered for
+    this.shownGhosts = new Set();
 
     this.hoverBox = new THREE.BoxHelper(undefined, 0xffffff);
     this.hoverBox.material.transparent = true;
@@ -55,6 +58,9 @@ export class Selection {
   /** Call every frame: keeps outlines and the card in sync with the world. */
   update() {
     const hoverGroup = this.#groupFor(this.hovered);
+    const group = this.#groupFor(this.selected);
+    this.#showGhosts([hoverGroup, group]);
+
     const showHover = hoverGroup && !this.#same(this.hovered, this.selected);
     this.hoverBox.visible = !!showHover;
     if (showHover) this.hoverBox.setFromObject(hoverGroup);
@@ -63,7 +69,6 @@ export class Selection {
       this.selectedBox.visible = false;
       return;
     }
-    const group = this.#groupFor(this.selected);
     if (!group) {
       this.clear(); // bulldozed, or the part no longer exists
       this.selectedBox.visible = false;
@@ -88,6 +93,14 @@ export class Selection {
 
   // ---------------------------------------------------------------------------
 
+  /** Shows the ghost garage of any garage slot among `groups`, hides the rest. */
+  #showGhosts(groups) {
+    const ghosts = new Set(groups.map((g) => g?.userData.ghost).filter(Boolean));
+    for (const ghost of this.shownGhosts) if (!ghosts.has(ghost)) ghost.visible = false;
+    for (const ghost of ghosts) ghost.visible = true;
+    this.shownGhosts = ghosts;
+  }
+
   #context(lot) {
     const { x, z } = this.selected;
     return {
@@ -96,6 +109,8 @@ export class Selection {
       lot,
       plan: lot.userData.plan,
       stage: lot.userData.stage,
+      garageStage: lot.userData.garageStage,
+      part: this.selected.part,
       city: this.city,
       select: (part) => this.select({ x, z, part }),
       refresh: () => { this.renderedLot = null; },

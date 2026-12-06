@@ -9,6 +9,8 @@ const FACING_FOR_ROAD = { [S]: 0, [E]: 1, [N]: 2, [W]: 3 };
 const STAGE_SECONDS = { foundation: 4, framing: 5 };
 const STAGE_SPREAD = [0.75, 1.5];
 
+const jobKey = (x, z, part) => `${x},${z}:${part}`;
+
 /**
  * Building rules on top of the World grid:
  * - roads go on empty tiles and connect to neighboring roads
@@ -16,6 +18,7 @@ const STAGE_SPREAD = [0.75, 1.5];
  * - a house whose road is gone turns to face another adjacent road, either
  *   one that is still there or one built next to it later
  * - new houses start as a foundation and are built up stage by stage
+ * - a garage can be added to a house without one; it is built in its own stages
  * - bulldozing clears a tile and reconnects the roads around it
  */
 export class City {
@@ -23,7 +26,7 @@ export class City {
     this.world = world;
     this.rng = rng;
     this.constructionSpeed = 1; // 0 pauses construction
-    this.construction = new Map(); // 'x,z' → { x, z, remaining }
+    this.construction = new Map(); // 'x,z:part' → { x, z, part, duration, remaining }
   }
 
   /** Advances construction. Call once per frame with the frame time in seconds. */
@@ -52,14 +55,21 @@ export class City {
   }
 
   /**
-   * Construction progress of the house at (x, z), from 0 (just placed) to 1
-   * (complete), counting each stage before 'complete' as an equal share.
+   * Construction progress of a lot's 'house' or 'garage', from 0 (just
+   * started) to 1 (complete), counting each stage before 'complete' as an
+   * equal share.
    */
-  constructionProgress(x, z) {
-    const stage = this.world.getTile(x, z)?.object?.userData.stage;
-    const job = this.construction.get(`${x},${z}`);
-    if (!stage || !job) return 1;
-    const done = HOUSE_STAGES.indexOf(stage) + (1 - job.remaining / job.duration);
+  constructionProgress(x, z, part = 'house') {
+    const lot = this.world.getTile(x, z)?.object;
+    if (!lot?.userData.plan) return 1;
+    const { plan, stage, garageStage } = lot.userData;
+    const partStage = part === 'garage' ? garageStage : stage;
+    if (!partStage || partStage === 'complete') return 1;
+    // A garage built along with the house advances with the house's job.
+    const jobPart = part === 'garage' && !plan.garageWithHouse ? 'garage' : 'house';
+    const job = this.construction.get(jobKey(x, z, jobPart));
+    if (!job) return 1;
+    const done = HOUSE_STAGES.indexOf(partStage) + (1 - job.remaining / job.duration);
     return Math.min(1, done / (HOUSE_STAGES.length - 1));
   }
 
@@ -88,7 +98,22 @@ export class City {
     const facing = this.#pickRoadFacing(x, z);
     const stage = options.stage ?? HOUSE_STAGES[0];
     this.world.place(x, z, createHouse({ rng: this.rng, ...options, stage, facing }), 'house');
-    this.#scheduleNextStage(x, z, stage);
+    this.#scheduleNextStage(x, z, 'house', stage);
+    return true;
+  }
+
+  canBuildGarage(x, z) {
+    const lot = this.world.getTile(x, z)?.object;
+    return this.world.getTile(x, z)?.type === 'house' && !lot.userData.plan.hasGarage;
+  }
+
+  /** Adds a garage to a house that has none. It starts as a foundation. */
+  buildGarage(x, z) {
+    if (!this.canBuildGarage(x, z)) return false;
+    const { plan, stage, facing } = this.world.getTile(x, z).object.userData;
+    const newPlan = { ...plan, hasGarage: true, garageWithHouse: false };
+    this.world.place(x, z, createHouse({ plan: newPlan, stage, garageStage: HOUSE_STAGES[0], facing }), 'house');
+    this.#scheduleNextStage(x, z, 'garage', HOUSE_STAGES[0]);
     return true;
   }
 
@@ -101,7 +126,8 @@ export class City {
     if (!this.canBulldoze(x, z)) return false;
     const wasRoad = this.isRoad(x, z);
     this.world.remove(x, z);
-    this.construction.delete(`${x},${z}`);
+    this.construction.delete(jobKey(x, z, 'house'));
+    this.construction.delete(jobKey(x, z, 'garage'));
     if (wasRoad) {
       this.#refreshRoadsAround(x, z);
       this.#reorientHousesAround(x, z);
@@ -111,8 +137,9 @@ export class City {
 
   // ---------------------------------------------------------------------------
 
-  #scheduleNextStage(x, z, stage) {
-    const key = `${x},${z}`;
+  /** Starts the timer for a lot part's current stage (none once complete). */
+  #scheduleNextStage(x, z, part, stage) {
+    const key = jobKey(x, z, part);
     const seconds = STAGE_SECONDS[stage];
     if (seconds === undefined) {
       this.construction.delete(key); // complete
@@ -120,20 +147,31 @@ export class City {
     }
     const [lo, hi] = STAGE_SPREAD;
     const duration = seconds * (lo + this.rng() * (hi - lo));
-    this.construction.set(key, { x, z, duration, remaining: duration });
+    this.construction.set(key, { x, z, part, duration, remaining: duration });
   }
 
-  /** Rebuilds the house at the next stage, keeping its plan and facing. */
-  #advanceConstruction({ x, z }) {
-    const current = this.world.getTile(x, z)?.object;
-    if (!current?.userData.plan) {
-      this.construction.delete(`${x},${z}`);
+  /**
+   * Rebuilds the lot with one part at its next stage, keeping its plan and
+   * facing. A garage built along with the house moves with the house.
+   */
+  #advanceConstruction({ x, z, part }) {
+    const lot = this.world.getTile(x, z)?.object;
+    if (!lot?.userData.plan) {
+      this.construction.delete(jobKey(x, z, part));
       return;
     }
-    const { plan, stage, facing } = current.userData;
-    const next = HOUSE_STAGES[HOUSE_STAGES.indexOf(stage) + 1];
-    this.world.place(x, z, createHouse({ plan, stage: next, facing }), 'house');
-    this.#scheduleNextStage(x, z, next);
+    const { plan, stage, garageStage, facing } = lot.userData;
+    const after = (s) => HOUSE_STAGES[HOUSE_STAGES.indexOf(s) + 1];
+    let next;
+    if (part === 'house') {
+      next = after(stage);
+      const nextGarage = plan.garageWithHouse ? next : garageStage;
+      this.world.place(x, z, createHouse({ plan, stage: next, garageStage: nextGarage, facing }), 'house');
+    } else {
+      next = after(garageStage);
+      this.world.place(x, z, createHouse({ plan, stage, garageStage: next, facing }), 'house');
+    }
+    this.#scheduleNextStage(x, z, part, next);
   }
 
   /** A facing toward one of the adjacent roads (random if several), or null if none. */

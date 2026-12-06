@@ -1,13 +1,17 @@
 // Content and actions for the card that opens when you click a building with
 // the Select tool. Add a field or an action below and it shows up on the card.
+// There is one card per clickable part of a lot: 'house', 'garage', and
+// 'garage-slot' (the empty spot next to a house that has no garage).
 //
 // Each card function receives a context:
 //   x, z          tile coordinates of the lot
-//   lot           the lot's THREE.Group; lot.userData holds { plan, stage, facing }
-//   plan          { wallColor, roofColor, hasGarage }
-//   stage         'foundation' | 'framing' | 'complete'
-//   city          the City: bulldoze(x, z), constructionProgress(x, z), ...
-//   select(part)  switch the card to another part of the same lot: 'house' or 'garage'
+//   lot           the lot's THREE.Group; lot.userData holds { plan, stage, garageStage, facing }
+//   plan          { wallColor, roofColor, hasGarage, garageWithHouse }
+//   stage         the house's stage: 'foundation' | 'framing' | 'complete'
+//   garageStage   the garage's stage, or null without a garage
+//   part          which part was clicked: 'house' | 'garage' | 'garage-slot'
+//   city          the City: bulldoze(x, z), buildGarage(x, z), constructionProgress(x, z, part), ...
+//   select(part)  switch the card to another part of the same lot
 //   refresh()     re-render the card (after an action changes what it shows)
 //   close()       close the card
 //
@@ -16,18 +20,26 @@
 //   fields   [{ label, value }]  value is a string, or a function returning one
 //                                 (functions are re-read every frame, for live values)
 //   actions  [{ label, onClick(ctx), variant }]  variant: 'primary' | 'danger' (optional)
+//
+// The card is rebuilt whenever the lot changes (a construction stage ends, a
+// garage is added), so ctx always describes the lot as it is now.
 
 const STAGE_LABELS = { foundation: 'Foundation', framing: 'Framing', complete: 'Complete' };
 const STREET_SIDES = ['South', 'East', 'North', 'West']; // by facing: +Z, +X, -Z, -X
 
-/** "Complete", or "Framing · 62%" while under construction. */
-function status(ctx) {
+/** Live status of the house or garage: "Complete", or "Framing · 62%" while being built. */
+function status(ctx, part) {
   return () => {
-    const stage = ctx.lot.userData.stage;
+    const stage = part === 'garage' ? ctx.lot.userData.garageStage : ctx.lot.userData.stage;
     if (stage === 'complete') return STAGE_LABELS.complete;
-    const percent = Math.round(ctx.city.constructionProgress(ctx.x, ctx.z) * 100);
+    const percent = Math.round(ctx.city.constructionProgress(ctx.x, ctx.z, part) * 100);
     return `${STAGE_LABELS[stage]} · ${percent}%`;
   };
+}
+
+/** Adds a garage and switches the card to it, so you can watch it being built. */
+function buildGarage(ctx) {
+  if (ctx.city.buildGarage(ctx.x, ctx.z)) ctx.select('garage');
 }
 
 export const CARDS = {
@@ -35,12 +47,14 @@ export const CARDS = {
     title: 'House',
     subtitle: `Lot ${ctx.x}, ${ctx.z}`,
     fields: [
-      { label: 'Status', value: status(ctx) },
+      { label: 'Status', value: status(ctx, 'house') },
       { label: 'Faces', value: () => STREET_SIDES[ctx.lot.userData.facing] },
       { label: 'Garage', value: ctx.plan.hasGarage ? 'Yes' : 'No' },
     ],
     actions: [
-      ctx.plan.hasGarage && { label: 'View garage', onClick: () => ctx.select('garage') },
+      ctx.plan.hasGarage
+        ? { label: 'View garage', onClick: () => ctx.select('garage') }
+        : { label: 'Build garage', variant: 'primary', onClick: () => buildGarage(ctx) },
       { label: 'Bulldoze', variant: 'danger', onClick: () => ctx.city.bulldoze(ctx.x, ctx.z) },
     ],
   }),
@@ -49,9 +63,21 @@ export const CARDS = {
     title: 'Garage',
     subtitle: `Lot ${ctx.x}, ${ctx.z}`,
     fields: [
-      { label: 'Status', value: status(ctx) },
+      { label: 'Status', value: status(ctx, 'garage') },
     ],
     actions: [
+      { label: 'View house', onClick: () => ctx.select('house') },
+    ],
+  }),
+
+  'garage-slot': (ctx) => ({
+    title: 'Garage spot',
+    subtitle: `Lot ${ctx.x}, ${ctx.z}`,
+    fields: [
+      { label: 'Garage', value: 'Not built' },
+    ],
+    actions: [
+      { label: 'Build garage', variant: 'primary', onClick: () => buildGarage(ctx) },
       { label: 'View house', onClick: () => ctx.select('house') },
     ],
   }),
