@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { box, gabledBuilding, material, mesh, windowMesh } from './kit.js';
+import { createCar, pickCar } from './car.js';
 
 // A train station covering a strip of 4×1 tiles: a raised platform along
 // the back edge, the station building in the middle, and a forecourt on the
@@ -13,7 +14,7 @@ import { box, gabledBuilding, material, mesh, windowMesh } from './kit.js';
 //   -2                                -X ↔ +X                                 +2
 //   ┌──[ Town ]─────┬──────── canopy ────────┬─────[ Town ]──┐   -Z  platform (edge = tile edge)
 //   │               wing   │ station │   wing                │       building
-//   │        ¡             └──door───┘             ¡         │       forecourt, lamps
+//   │ P P P P P    ¡       └──door───┘       ¡    P P P P P │       parking lots, forecourt
 //   └──────────────────────────────────────────────────────┘   +Z  (street)
 
 export const STATION_LENGTH = 4; // tiles along local X; the depth is 1 tile
@@ -37,6 +38,8 @@ const MAT = {
   clockHands: () => material(0x222222),
   bench: () => material(0x7a5a3c),
   lamp: () => material(0xfff1c4, { emissive: 0x6b5a2a }),
+  asphalt: () => material(0x4d5157, { roughness: 1 }),
+  stallLine: () => material(0xf2f2ee),
 };
 
 function platform(group) {
@@ -61,6 +64,84 @@ function lamp(group, x, z) {
   group.add(box(0.014, 0.22, 0.014, MAT.post(), x, 0, z));
   group.add(box(0.04, 0.03, 0.04, MAT.lamp(), x, 0.22, z));
   group.add(box(0.05, 0.008, 0.05, MAT.post(), x, 0.25, z));
+}
+
+// --- Parking lots --------------------------------------------------------------
+
+// One lot at each end, between the building and the end of the strip: a row
+// of stalls along the platform, and an aisle open to the street.
+const PARKING = { inner: 0.8, outer: 1.95, back: PLATFORM.front + 0.02, front: 0.49 };
+const STALL = { width: 0.2, depth: 0.37, count: 5 };
+const ASPHALT = 0.006;
+
+/** Small deterministic random generator, so a station's parked cars don't change when it is rebuilt. */
+function seededRandom(text) {
+  let seed = 0;
+  for (const ch of text) seed = (Math.imul(seed, 31) + ch.codePointAt(0)) | 0;
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+let parkingSignTexture = null;
+function parkingSign(group, x, z) {
+  if (!parkingSignTexture) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#1f5fbf';
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 100px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('P', 64, 70);
+    parkingSignTexture = new THREE.CanvasTexture(canvas);
+    parkingSignTexture.colorSpace = THREE.SRGBColorSpace;
+  }
+  const size = 0.07;
+  const top = 0.2;
+  group.add(box(0.012, top, 0.012, MAT.post(), x, 0, z));
+  const face = new THREE.MeshStandardMaterial({ map: parkingSignTexture, roughness: 0.7 });
+  for (const side of [1, -1]) {
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(size, size), face);
+    plane.position.set(x, top + size / 2 - 0.01, z + side * 0.008);
+    plane.rotation.y = side === 1 ? 0 : Math.PI;
+    group.add(plane);
+  }
+  group.add(box(size + 0.006, size + 0.006, 0.012, MAT.post(), x, top - 0.013, z));
+}
+
+/** A parking lot at one end of the strip (side -1 or 1), with a few parked cars. */
+function parkingLot(group, side, rng) {
+  const { inner, outer, back, front } = PARKING;
+  const width = outer - inner;
+  const cx = side * (inner + outer) / 2;
+  group.add(box(width, ASPHALT, front - back, MAT.asphalt(), cx, GROUND, (front + back) / 2));
+
+  // Stall lines, nose-in toward the platform.
+  const rowWidth = STALL.width * STALL.count;
+  const start = cx - rowWidth / 2;
+  const top = GROUND + ASPHALT;
+  for (let i = 0; i <= STALL.count; i++) {
+    group.add(box(0.008, 0.002, STALL.depth, MAT.stallLine(), start + i * STALL.width, top, back + STALL.depth / 2 + 0.01));
+  }
+
+  // Two to four of the stalls taken.
+  const taken = new Set();
+  const cars = 2 + Math.floor(rng() * 3);
+  while (taken.size < cars) taken.add(Math.floor(rng() * STALL.count));
+  for (const i of taken) {
+    const car = createCar(pickCar(rng));
+    car.rotation.y = Math.PI; // nose toward the platform
+    car.position.set(start + (i + 0.5) * STALL.width, top, back + 0.2);
+    group.add(car);
+  }
+
+  parkingSign(group, side * (outer - 0.06), front - 0.04);
 }
 
 function bench(group, x) {
@@ -205,6 +286,9 @@ export function createStation({ name, facing = 0 }) {
   bench(part, 0.55);
   building(part);
   for (const x of [-0.6, 0.6]) lamp(part, x, 0.36);
+  const rng = seededRandom(name);
+  parkingLot(part, -1, rng);
+  parkingLot(part, 1, rng);
   nameBoard(part, name, -1.42);
   nameBoard(part, name, 1.42);
 
