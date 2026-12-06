@@ -17,10 +17,10 @@ export class Selection {
     this.hoverBox = new THREE.BoxHelper(undefined, 0xffffff);
     this.hoverBox.material.transparent = true;
     this.hoverBox.material.opacity = 0.6;
+    // Same treatment as hover (edges behind the building stay hidden), in yellow.
     this.selectedBox = new THREE.BoxHelper(undefined, 0xffd54a);
-    // Draw the selection outline over the building so all of it shows.
-    this.selectedBox.material.depthTest = false;
-    this.selectedBox.renderOrder = 2;
+    this.selectedBox.material.transparent = true;
+    this.selectedBox.material.opacity = 0.9;
     this.hoverBox.visible = this.selectedBox.visible = false;
     scene.add(this.hoverBox, this.selectedBox);
   }
