@@ -12,13 +12,14 @@ npm run dev
 - **Drag** (left/middle mouse) or **WASD / arrows**: pan
 - **Wheel**: zoom toward the cursor
 - **Q / E**: rotate the view 90°
-- **Click**: place / remove a placeholder block (temporary, in `src/main.js`)
+- **Click**: place / remove a house
 
 ## Layout
 
 - `src/core/IsoCamera.js`: orthographic camera at the isometric angle, with pan, zoom and rotation
 - `src/world/World.js`: 64×64 tile grid. Tile `(x, z)` covers `[x, x+1] × [z, z+1]`. Use `world.place(x, z, object3d)` and `world.remove(x, z)` to add assets.
 - `src/world/TileCursor.js`: hover highlight
+- `src/assets/house.js`: `createHouse()`, a low-poly house with random wall/roof colors and facing
 - `src/main.js`: renderer, lights, picking and the render loop
 
-`window.city` exposes `{ scene, world, iso, renderer }` in the browser console for debugging.
+`window.city` exposes `{ scene, world, iso, sun, renderer, createHouse }` in the browser console for debugging.

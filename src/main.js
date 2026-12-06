@@ -3,6 +3,7 @@ import { IsoCamera } from './core/IsoCamera.js';
 import { Sun } from './core/Sun.js';
 import { World } from './world/World.js';
 import { TileCursor } from './world/TileCursor.js';
+import { createHouse } from './assets/house.js';
 import './style.css';
 
 const WORLD_SIZE = 64;
@@ -57,11 +58,7 @@ renderer.domElement.addEventListener('pointerleave', () => {
   cursor.hide();
 });
 
-// Temporary: click a tile to place / remove a placeholder block.
-// Replace with real assets once they exist.
-const placeholderGeometry = new THREE.BoxGeometry(0.8, 1, 0.8).translate(0, 0.5, 0);
-const placeholderMaterial = new THREE.MeshStandardMaterial({ color: 0xb8bcc6 });
-
+// Click a tile to place / remove a house.
 renderer.domElement.addEventListener('pointerup', (e) => {
   if (e.button !== 0 || iso.lastDragMoved) return;
   const point = iso.screenToGround(e.clientX, e.clientY);
@@ -71,10 +68,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   if (world.getTile(x, z).object) {
     world.remove(x, z);
   } else {
-    const block = new THREE.Mesh(placeholderGeometry, placeholderMaterial);
-    block.castShadow = true;
-    block.receiveShadow = true;
-    world.place(x, z, block);
+    world.place(x, z, createHouse());
   }
 });
 
@@ -92,4 +86,4 @@ renderer.setAnimationLoop(() => {
 });
 
 // Handy for poking at the world from the devtools console.
-window.city = { scene, world, iso, sun, renderer };
+window.city = { scene, world, iso, sun, renderer, createHouse };
