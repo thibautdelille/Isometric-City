@@ -6,6 +6,7 @@ import { TileCursor } from './world/TileCursor.js';
 import { City } from './game/City.js';
 import { Tools } from './game/Tools.js';
 import { Selection } from './game/Selection.js';
+import { Trains } from './game/Trains.js';
 import { Card } from './ui/Card.js';
 import './style.css';
 
@@ -46,6 +47,7 @@ iso.lookAt(WORLD_SIZE / 2, WORLD_SIZE / 2);
 const city = new City(world);
 const card = new Card(document.getElementById('card'), { onClose: () => selection.clear() });
 const selection = new Selection({ world, city, iso, scene, card });
+const trains = new Trains({ world, city, scene });
 const tools = new Tools({
   dom: renderer.domElement,
   iso,
@@ -70,10 +72,11 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
   iso.update(dt);
   city.update(dt);
+  trains.update(dt);
   selection.update();
   sun.update(iso);
   renderer.render(scene, iso.camera);
 });
 
 // Handy for poking at the world from the devtools console.
-window.game = { scene, world, city, tools, selection, iso, sun, renderer };
+window.game = { scene, world, city, tools, selection, trains, iso, sun, renderer };

@@ -7,7 +7,7 @@ import * as THREE from 'three';
  * the ground. Casting from the front faces keeps the shadow flush with the base.
  * A material that already sets shadowSide keeps its own value.
  */
-function prepareShadows(object) {
+export function prepareShadows(object) {
   object.traverse((child) => {
     if (!child.isMesh) return;
     const materials = Array.isArray(child.material) ? child.material : [child.material];
