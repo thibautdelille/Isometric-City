@@ -6,7 +6,7 @@
 // Each card function receives a context:
 //   x, z          tile coordinates of the lot
 //   lot           the lot's THREE.Group; lot.userData holds { plan, stage, garageStage, facing }
-//   plan          { wallColor, roofColor, hasGarage, garageWithHouse }
+//   plan          { wallColor, roofColor, hasGarage, garageWithHouse, car: { type, color } }
 //   stage         the house's stage: 'foundation' | 'framing' | 'complete'
 //   garageStage   the garage's stage, or null without a garage
 //   part          which part was clicked: 'house' | 'garage' | 'garage-slot'
@@ -23,6 +23,8 @@
 //
 // The card is rebuilt whenever the lot changes (a construction stage ends, a
 // garage is added), so ctx always describes the lot as it is now.
+
+import { CAR_LABELS } from '../assets/car.js';
 
 const STAGE_LABELS = { foundation: 'Foundation', framing: 'Framing', complete: 'Complete' };
 const STREET_SIDES = ['South', 'East', 'North', 'West']; // by facing: +Z, +X, -Z, -X
@@ -64,6 +66,7 @@ export const CARDS = {
     subtitle: `Lot ${ctx.x}, ${ctx.z}`,
     fields: [
       { label: 'Status', value: status(ctx, 'garage') },
+      ctx.plan.car && { label: 'Car', value: CAR_LABELS[ctx.plan.car.type] },
     ],
     actions: [
       { label: 'View house', onClick: () => ctx.select('house') },

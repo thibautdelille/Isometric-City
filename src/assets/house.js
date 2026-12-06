@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { createCar, pickCar } from './car.js';
 
 // A suburban lot that fills one 1×1 tile: a house with an attached garage,
 // a driveway and a front path, a lawn with shrubs and a tree. The sidewalk
@@ -370,6 +371,13 @@ function buildLot(lot, plan, stage, garageStage) {
     buildGarage(addPart(lot, 'garage'), garageStage, plan);
     if (garageStage === 'complete') {
       lot.add(box(0.19, 0.014, pathLength, MAT.concrete(), GARAGE.x, 0, FRONT_Z + pathLength / 2));
+      if (plan.car) {
+        // Parked nose-in, toward the garage door.
+        const car = createCar(plan.car);
+        car.rotation.y = Math.PI;
+        car.position.set(GARAGE.x, 0.014, FRONT_Z + pathLength * 0.54);
+        lot.add(car);
+      }
     } else if (houseDone) {
       // Dug-up patch of lawn around a garage being added to a finished house.
       lot.add(box(GARAGE.width + 0.06, 0.011, GARAGE.depth + pathLength, MAT.dirt(), GARAGE.x, 0, GARAGE.z + pathLength / 2));
@@ -428,10 +436,12 @@ const GARAGE_CHANCE = 0.6;
  * Creates a house lot. Options:
  * - `stage`: the house's stage, 'foundation', 'framing' or 'complete' (default)
  * - `garageStage`: the garage's stage, if it has one (default: same as the house)
- * - `plan`: { wallColor, roofColor, hasGarage, garageWithHouse } from an earlier
- *   version of the same lot, so it keeps its look as it is built; picked at
- *   random if omitted. garageWithHouse means the garage is built along with
- *   the house rather than added later.
+ * - `plan`: { wallColor, roofColor, hasGarage, garageWithHouse, car } from an
+ *   earlier version of the same lot, so it keeps its look as it is built; picked
+ *   at random if omitted. garageWithHouse means the garage is built along with
+ *   the house rather than added later. car is { type, color } (see car.js),
+ *   parked in the driveway once the garage is finished; a lot with a garage
+ *   and no car yet gets a random one.
  * - `garage`: whether a new plan has a garage and driveway (random by default)
  * - `facing`: 0–3 quarter turns, which side the street is on (random by default)
  * - `rng`: random function, to make the result deterministic
@@ -446,6 +456,7 @@ export function createHouse({ rng = Math.random, facing, garage, stage = 'comple
   // Read before the facing so the random draws stay in the same order.
   const turn = facing ?? Math.floor(rng() * 4);
   garageStage = plan.hasGarage ? (garageStage ?? stage) : null;
+  if (plan.hasGarage && !plan.car) plan = { ...plan, car: pickCar(rng) };
 
   const lot = new THREE.Group();
   lot.name = `house-${stage}`;
