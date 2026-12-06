@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 
 // A suburban lot that fills one 1×1 tile: a house with an attached garage,
-// a driveway, a front path, a lawn with shrubs and a tree, and a sidewalk.
+// a driveway and a front path, a lawn with shrubs and a tree. The sidewalk
+// belongs to the road tile in front (see road.js), so corner lots get one on
+// both street sides.
 //
 // Lot layout (local coordinates, origin at the tile center, front = +Z):
 //
@@ -12,15 +14,15 @@ import * as THREE from 'three';
 //   │  └──door────┴─────┘  │
 //   │ ♣  ┃ ♣       ▒▒▒▒▒   │   ♣ shrubs, ┃ path, ▒ driveway
 //   │ ●  ┃         ▒▒▒▒▒   │   ● tree
-//   ├══════ sidewalk ══════┤
+//   └────┸─────────▀▀▀▀▀───┘
 //        +Z (front / street)
 
 const WALL_COLORS = [0xf1e3c8, 0xe8d2b0, 0xdfe6ea, 0xf3d9c9, 0xd9e3cf];
 const ROOF_COLORS = [0xb5513c, 0x8c4a3a, 0x4f6d8a, 0x5e6b4f, 0x7a5c4a];
 
 const FOUNDATION = 0.03;
-const SIDEWALK_DEPTH = 0.08;
-const LOT_FRONT = 0.5 - SIDEWALK_DEPTH; // where the yard meets the sidewalk
+const LOT_FRONT = 0.5; // front edge of the tile, where the road's sidewalk starts
+const LAWN_INSET = 0.01; // thin gap around the lawn so neighboring lots read apart
 
 const HOUSE = { width: 0.46, depth: 0.36, wallHeight: 0.3, pitch: 35, x: -0.13, z: -0.12 };
 const GARAGE = { width: 0.24, depth: 0.3, wallHeight: 0.21, pitch: 25 };
@@ -43,7 +45,6 @@ const MAT = {
   foundation: () => material(0x9a9a92),
   lawn: () => material(0x7fb35e),
   concrete: () => material(0xbdbdb5),
-  sidewalk: () => material(0xcfcfc8),
   path: () => material(0xd6c8a8),
   door: () => material(0x6b4630),
   garageDoor: () => material(0xeeeee8),
@@ -193,10 +194,9 @@ export function createHouse({ rng = Math.random, facing, garage } = {}) {
   const lot = new THREE.Group();
   lot.name = hasGarage ? 'house-with-garage' : 'house';
 
-  // --- Ground layer: lawn, sidewalk, front path --------------------------------
-  const lawnDepth = LOT_FRONT + 0.49;
-  lot.add(box(0.98, 0.01, lawnDepth, MAT.lawn(), 0, 0, LOT_FRONT - lawnDepth / 2));
-  lot.add(box(1, 0.016, SIDEWALK_DEPTH, MAT.sidewalk(), 0, 0, LOT_FRONT + SIDEWALK_DEPTH / 2));
+  // --- Ground layer: lawn and front path -------------------------------------
+  const lawnSize = 1 - 2 * LAWN_INSET;
+  lot.add(box(lawnSize, 0.01, lawnSize, MAT.lawn()));
 
   const doorX = HOUSE.x - 0.08;
   const pathLength = LOT_FRONT - FRONT_Z;

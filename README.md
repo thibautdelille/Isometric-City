@@ -26,8 +26,8 @@ npm run dev
 - `src/world/TileCursor.js`: hover highlight (white = OK, red = not allowed, orange = bulldoze)
 - `src/game/City.js`: building rules: roads connect to neighbors, houses need an adjacent road and face it, bulldozing reconnects roads
 - `src/game/Tools.js`: toolbar, mouse handling and the road preview
-- `src/assets/road.js`: `createRoad(mask)`, a road tile drawn from which neighbors are roads (straight, bend, T, crossing, dead end)
-- `src/assets/house.js`: `createHouse({ rng, facing, garage })`, a house lot (house, front yard, sidewalk, and optionally a garage with driveway) with random colors. `facing` is 0–3 quarter turns; `facing` and `garage` are random if omitted (60% get a garage)
+- `src/assets/road.js`: `createRoad(mask)`, a road tile drawn from which neighbors are roads (straight, bend, T, crossing, dead end). Sidewalks belong to road tiles: every side that does not continue into another road gets one, and corners wrap around blocks
+- `src/assets/house.js`: `createHouse({ rng, facing, garage })`, a house lot (house, front yard, and optionally a garage with driveway) with random colors. `facing` is 0–3 quarter turns; `facing` and `garage` are random if omitted (60% get a garage)
 - `src/main.js`: renderer, lights and the render loop
 
 `window.game` exposes `{ scene, world, city, tools, iso, sun, renderer }` in the browser console for debugging.
