@@ -269,6 +269,7 @@ function buildGarageSlot(part) {
   const ghost = atGarageSpot(gabledBuilding({ ...GARAGE_SHAPE, wallMat: ghostMaterial, roofMat: ghostMaterial }).group);
   ghost.traverse((child) => { child.castShadow = false; child.receiveShadow = false; });
   ghost.visible = false;
+  ghost.userData.noBake = true; // shown and hidden on hover: drawn live (see Batcher)
   part.add(ghost);
   part.userData.ghost = ghost;
 }

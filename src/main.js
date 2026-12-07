@@ -7,6 +7,7 @@ import { City } from './game/City.js';
 import { Tools } from './game/Tools.js';
 import { Selection } from './game/Selection.js';
 import { Trains } from './game/Trains.js';
+import { generateCity } from './game/generateCity.js';
 import { Card } from './ui/Card.js';
 import './style.css';
 
@@ -72,6 +73,7 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
   iso.update(dt);
   city.update(dt);
+  world.update();
   trains.update(dt);
   selection.update();
   sun.update(iso);
@@ -79,4 +81,10 @@ renderer.setAnimationLoop(() => {
 });
 
 // Handy for poking at the world from the devtools console.
-window.game = { scene, world, city, tools, selection, trains, iso, sun, renderer };
+window.game = {
+  scene, world, city, tools, selection, trains, iso, sun, renderer,
+  generateCity: (options) => generateCity({ world, city }, options),
+};
+
+// Open the page with ?city to start from a whole generated city instead of an empty map.
+if (new URLSearchParams(location.search).has('city')) window.game.generateCity();

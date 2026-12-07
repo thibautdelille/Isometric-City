@@ -286,7 +286,10 @@ export class City {
     const { dx, dz } = DIRECTIONS.find(({ bit }) => FACING_FOR_ROAD[bit] === tile.object.userData.facing);
     if (!this.isRoad(x + dx, z + dz)) {
       const facing = this.#pickRoadFacing(x, z);
-      if (facing !== null) setHouseFacing(tile.object, facing);
+      if (facing !== null) {
+        setHouseFacing(tile.object, facing);
+        this.world.refresh(x, z);
+      }
     }
     this.#updateStreetCar(x, z);
   }
@@ -302,7 +305,11 @@ export class City {
     const { streetCar, facing } = this.world.getTile(x, z).object.userData;
     if (!streetCar) return;
     const { dx, dz } = DIRECTIONS.find(({ bit }) => FACING_FOR_ROAD[bit] === facing);
-    streetCar.visible = this.isRoad(x + dx, z + dz);
+    const visible = this.isRoad(x + dx, z + dz);
+    if (streetCar.visible !== visible) {
+      streetCar.visible = visible;
+      this.world.refresh(x, z); // redraw the lot with or without it
+    }
   }
 
   #reorientHousesAround(x, z) {

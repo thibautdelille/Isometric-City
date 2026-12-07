@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Batcher } from './Batcher.js';
 
 /**
  * By default three.js draws a mesh's back faces into the shadow map. For an
@@ -25,13 +26,22 @@ export function prepareShadows(object) {
  * so assets can be dropped in later with `world.place(x, z, mesh)`. A
  * bigger building covers several tiles with `world.placeArea(tiles, mesh)`:
  * each of them then holds the same object, and `area`, the list of them.
+ *
+ * Placed objects are drawn through a Batcher (see Batcher.js): call
+ * `world.update()` once per frame, and `world.refresh(x, z)` after changing
+ * a placed object in place (turning it, showing or hiding a part).
  */
 export class World {
   constructor(size = 64) {
     this.size = size;
     this.group = new THREE.Group();
+    // Placed objects are drawn by the batcher, not themselves: they are kept
+    // out of the scene (so three.js doesn't walk through them every frame),
+    // in a group of their own that clicks raycast. Nothing moves them, so
+    // their matrices are only worked out when they are placed or refreshed.
     this.objects = new THREE.Group();
-    this.group.add(this.objects);
+    this.batcher = new Batcher(this, this.objects);
+    this.group.add(this.batcher.group);
 
     this.tiles = [];
     for (let z = 0; z < size; z++) {
@@ -57,6 +67,16 @@ export class World {
     return { x: Math.floor(point.x), z: Math.floor(point.z) };
   }
 
+  /** Brings the batched drawing up to date with what's placed. Call once per frame. */
+  update() {
+    this.batcher.flush();
+  }
+
+  /** Redraws the object on tile (x, z) after it was changed in place (turned, say). */
+  refresh(x, z) {
+    for (const t of this.getTile(x, z)?.area ?? [{ x, z }]) this.batcher.markTile(t.x, t.z);
+  }
+
   tileCenter(x, z, out = new THREE.Vector3()) {
     return out.set(x + 0.5, 0, z + 0.5);
   }
@@ -74,6 +94,8 @@ export class World {
     tile.object = object;
     tile.type = type;
     this.objects.add(object);
+    object.updateMatrixWorld(true);
+    this.batcher.markTile(x, z);
     return tile;
   }
 
@@ -94,6 +116,8 @@ export class World {
     const tiles = area.map(({ x, z }) => this.getTile(x, z));
     for (const tile of tiles) Object.assign(tile, { object, type, area: tiles });
     this.objects.add(object);
+    object.updateMatrixWorld(true);
+    for (const { x, z } of area) this.batcher.markTile(x, z);
     return tiles;
   }
 
@@ -106,7 +130,10 @@ export class World {
     if (!tile?.object) return null;
     const object = tile.object;
     this.objects.remove(object);
-    for (const t of tile.area ?? [tile]) Object.assign(t, { object: null, type: 'grass', area: null });
+    for (const t of tile.area ?? [tile]) {
+      Object.assign(t, { object: null, type: 'grass', area: null });
+      this.batcher.markTile(t.x, t.z);
+    }
     return object;
   }
 

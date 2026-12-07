@@ -7,6 +7,8 @@ npm install
 npm run dev
 ```
 
+The map starts empty. Open it with `?city` (http://localhost:5180/?city) to start from a whole generated city instead: a railway loop round the edge with a station and its train, a grid of roads, towers downtown giving way to mid-rise buildings and then houses toward the edge. `game.generateCity()` in the console does the same on the current map (it leaves taken tiles alone).
+
 ## Controls
 
 - **1–7** or the toolbar: Select, Road, Rail, House, Building, Station, Bulldoze
@@ -27,7 +29,8 @@ npm run dev
 
 - `src/core/IsoCamera.js`: orthographic camera at the isometric angle, with pan, zoom and rotation
 - `src/core/Sun.js`: directional light whose shadow area follows the camera
-- `src/world/World.js`: 64×64 tile grid. Tile `(x, z)` covers `[x, x+1] × [z, z+1]` and has a `type` (`grass`, `road`, `rail`, `house`, `building`, `station`). `world.place(x, z, object3d, type)` and `world.remove(x, z)` set its contents; `world.placeArea(tiles, object3d, type)` puts one object over several tiles.
+- `src/world/World.js`: 64×64 tile grid. Tile `(x, z)` covers `[x, x+1] × [z, z+1]` and has a `type` (`grass`, `road`, `rail`, `house`, `building`, `station`). `world.place(x, z, object3d, type)` and `world.remove(x, z)` set its contents; `world.placeArea(tiles, object3d, type)` puts one object over several tiles. Placed objects are kept out of the scene (clicks raycast them in `world.objects`) and drawn by the batcher: `world.update()` once per frame, `world.refresh(x, z)` after changing a placed object in place
+- `src/world/Batcher.js`: draws placed objects in few draw calls, merging the meshes of each 8×8-tile chunk into one per material (a full city goes from about 50,000 draw calls to a few thousand). A chunk is rebuilt when one of its tiles changes; parts marked `userData.noBake` (the ghost garage) are drawn by live copies that follow their visibility
 - `src/world/TileCursor.js`: hover highlight (white = OK, red = not allowed, orange = bulldoze)
 - `src/game/City.js`: building rules: roads connect to neighbors, houses and buildings need an adjacent road and face it (and turn to a new road if theirs is removed), houses are built stage by stage (`city.constructionSpeed`, 0 pauses), `city.buildGarage(x, z)` adds a garage to a house without one, `city.placeBuilding(x, z, { floors })`, `city.setBuildingFloors(x, z, floors)`, `city.insertBuildingFloor(x, z, n)`, `city.removeBuildingFloor(x, z, n)` and `city.setBalcony(x, z, n, on)`, `city.placeRail(x, z)`, `city.placeStation(x, z, facing)` and `city.renameTown(name)` (`city.townName`), bulldozing reconnects roads
 - `src/game/Tools.js`: toolbar, mouse handling, the road preview and the see-through station preview
@@ -44,6 +47,7 @@ npm run dev
 - `src/assets/train.js`: `createTrainCar({ cab })`, a commuter train car (a cab with a sloped nose, or a middle car with a pantograph)
 - `src/assets/car.js`: `createCar({ type, color })`, a low-poly `suv`, `pickup` or `van`; `pickCar(rng)` picks a random type and color. Every lot has one: parked nose-in on a finished driveway, otherwise at the curb of the street in front (hidden if there's no road there)
 - `src/assets/house.js`: `createHouse({ stage, garageStage, plan, rng, facing, garage })`, a house lot (house, front yard, and optionally a garage with driveway) with random colors. `stage` is `foundation` (slab on dirt, lumber pile), `framing` (timber frame) or `complete`; `garageStage` lets a garage added later be at its own stage; `plan` keeps a lot's colors and garage across stages. `facing` is 0–3 quarter turns; `facing` and `garage` are random if omitted (60% get a garage)
-- `src/main.js`: renderer, lights and the render loop
+- `src/game/generateCity.js`: `generateCity({ world, city })`, the generated city (zoning by distance from the center)
+- `src/main.js`: renderer, lights and the render loop; `?city` and `game.generateCity()`
 
 `window.game` exposes `{ scene, world, city, tools, selection, trains, iso, sun, renderer }` in the browser console for debugging.
