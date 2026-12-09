@@ -21,6 +21,7 @@
 //                 a floor's has userData.floor = its number)
 //   city          the City: bulldoze(x, z), buildGarage(x, z), constructionProgress(x, z, part), ...
 //   select(part)  switch the card to another part of the same lot
+//   drive(spec)   drive the clicked car ({ type, color }) around the map (see Driving)
 //   refresh()     re-render the card (after an action changes what it shows)
 //   close()       close the card
 //
@@ -93,6 +94,7 @@ export const CARDS = {
       { label: 'Parked', value: ctx.lot.userData.streetCar ? 'On the street' : 'In the driveway' },
     ],
     actions: [
+      { label: 'Drive', variant: 'primary', onClick: () => ctx.drive(ctx.plan.car) },
       { label: 'View house', onClick: () => ctx.select('house') },
       ctx.plan.hasGarage && { label: 'View garage', onClick: () => ctx.select('garage') },
     ],
@@ -180,6 +182,7 @@ export const CARDS = {
       { label: 'Parked', value: 'Station parking lot' },
     ],
     actions: [
+      { label: 'Drive', variant: 'primary', onClick: () => ctx.drive(ctx.group.userData.car) },
       { label: 'View station', onClick: () => ctx.select('station') },
     ],
   }),

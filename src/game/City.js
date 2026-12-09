@@ -3,6 +3,7 @@ import { createHouse, setHouseFacing, HOUSE_STAGES } from '../assets/house.js';
 import { createStation, stationFootprint } from '../assets/station.js';
 import { createRail } from '../assets/rail.js';
 import { createBuilding, insertFloor, removeFloor, withBalcony, withFloors } from '../assets/building.js';
+import { createFieldTile } from '../assets/corn.js';
 import { randomTownName } from './townName.js';
 
 // createHouse's `facing` is in quarter turns: 0 → front faces +Z, 1 → +X, 2 → -Z, 3 → -X.
@@ -25,6 +26,7 @@ const jobKey = (x, z, part) => `${x},${z}:${part}`;
  * - a garage can be added to a house without one; it is built in its own stages
  * - buildings, like houses, need a road next to them and face it; they can have any number of floors
  * - a train station covers 4 tiles in a row and shows the town's name
+ * - a cornfield tile goes on any empty tile (Cornfields grows the corn on it)
  * - bulldozing clears a tile (or a station's 4) and reconnects the roads around it
  */
 export class City {
@@ -166,6 +168,17 @@ export class City {
     const next = change(plan);
     if (JSON.stringify(next) === JSON.stringify(plan)) return false;
     this.world.place(x, z, createBuilding({ plan: next, facing }), 'building');
+    return true;
+  }
+
+  canPlaceField(x, z) {
+    return this.isEmpty(x, z);
+  }
+
+  /** Plants a cornfield tile. */
+  placeField(x, z) {
+    if (!this.canPlaceField(x, z)) return false;
+    this.world.place(x, z, createFieldTile(), 'field');
     return true;
   }
 

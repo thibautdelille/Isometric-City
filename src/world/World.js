@@ -41,6 +41,7 @@ export class World {
     // their matrices are only worked out when they are placed or refreshed.
     this.objects = new THREE.Group();
     this.batcher = new Batcher(this, this.objects);
+    this.listeners = []; // (x, z) => void, called when a tile's contents change
     this.group.add(this.batcher.group);
 
     this.tiles = [];
@@ -95,7 +96,7 @@ export class World {
     tile.type = type;
     this.objects.add(object);
     object.updateMatrixWorld(true);
-    this.batcher.markTile(x, z);
+    this.#changed(x, z);
     return tile;
   }
 
@@ -117,7 +118,7 @@ export class World {
     for (const tile of tiles) Object.assign(tile, { object, type, area: tiles });
     this.objects.add(object);
     object.updateMatrixWorld(true);
-    for (const { x, z } of area) this.batcher.markTile(x, z);
+    for (const { x, z } of area) this.#changed(x, z);
     return tiles;
   }
 
@@ -132,12 +133,17 @@ export class World {
     this.objects.remove(object);
     for (const t of tile.area ?? [tile]) {
       Object.assign(t, { object: null, type: 'grass', area: null });
-      this.batcher.markTile(t.x, t.z);
+      this.#changed(t.x, t.z);
     }
     return object;
   }
 
   // ---------------------------------------------------------------------------
+
+  #changed(x, z) {
+    this.batcher.markTile(x, z);
+    for (const listener of this.listeners) listener(x, z);
+  }
 
   #buildGround() {
     const geometry = new THREE.PlaneGeometry(this.size, this.size);

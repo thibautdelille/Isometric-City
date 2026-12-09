@@ -8,10 +8,12 @@ import { Tools } from './game/Tools.js';
 import { Selection } from './game/Selection.js';
 import { Trains } from './game/Trains.js';
 import { generateCity } from './game/generateCity.js';
+import { Cornfields } from './game/Cornfields.js';
+import { Driving } from './game/Driving.js';
 import { Card } from './ui/Card.js';
 import './style.css';
 
-const WORLD_SIZE = 64;
+const WORLD_SIZE = 96; // a 64-tile city fits in the middle with countryside round it (see generateCity)
 
 // --- Renderer ---------------------------------------------------------------
 const container = document.getElementById('app');
@@ -49,6 +51,9 @@ const city = new City(world);
 const card = new Card(document.getElementById('card'), { onClose: () => selection.clear() });
 const selection = new Selection({ world, city, iso, scene, card });
 const trains = new Trains({ world, city, scene });
+const cornfields = new Cornfields({ world, scene });
+const driving = new Driving({ world, scene, iso, cornfields, selection, hint: document.getElementById('drive-hint') });
+selection.onDrive = (car) => driving.start(car);
 const tools = new Tools({
   dom: renderer.domElement,
   iso,
@@ -74,7 +79,9 @@ renderer.setAnimationLoop(() => {
   iso.update(dt);
   city.update(dt);
   world.update();
+  cornfields.update();
   trains.update(dt);
+  driving.update(dt);
   selection.update();
   sun.update(iso);
   renderer.render(scene, iso.camera);
@@ -82,7 +89,7 @@ renderer.setAnimationLoop(() => {
 
 // Handy for poking at the world from the devtools console.
 window.game = {
-  scene, world, city, tools, selection, trains, iso, sun, renderer,
+  scene, world, city, tools, selection, trains, cornfields, driving, iso, sun, renderer,
   generateCity: (options) => generateCity({ world, city }, options),
 };
 

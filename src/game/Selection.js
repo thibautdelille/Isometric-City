@@ -147,6 +147,7 @@ export class Selection {
       group,
       city: this.city,
       select: (part) => this.select({ x, z, part }),
+      drive: (spec) => this.onDrive?.({ group, spec, x, z }),
       refresh: () => { this.renderedLot = null; },
       close: () => this.clear(),
     };
