@@ -4,7 +4,7 @@
 // and a shaded porch; an adobe stable with a tin roof and stall doors; a
 // water tank up on its stand; a windpump turning over a stock tank; a corral
 // of horses and a fenced pasture of longhorn cattle with hay bales; a
-// pickup in the yard and a saguaro by the house. Its lane comes in at the
+// pickup in the yard (one you can drive) and a saguaro by the house. Its lane comes in at the
 // gate, as a farm's. In the style of the isometric-city assets (kit.js's
 // flat-shaded low-poly), but not copied from that project.
 //
@@ -13,9 +13,10 @@
 // the corral and pasture in front (+Z). Each material's parts are merged
 // into one mesh.
 import * as THREE from 'three';
-import { cow, Parts, Pen, pick } from './farm.js';
+import { cow, Parts, Pen, pick, yard } from './farm.js';
 import { material } from './kit.js';
 import { LANE } from './lane.js';
+import { createFarmPickup } from './tractor.js';
 
 const ADOBE = [0xc98d60, 0xd29c6e, 0xbc8058, 0xd8a77b];
 const TRIM = [0x3a9e98, 0x3c6e9e, 0x5a8f4e]; // doors and window frames: turquoise, blue or green
@@ -31,7 +32,6 @@ const LONGHORNS = [
   { body: 0xd8c4a4, patch: 0x7a4a2a, head: 0xd8c4a4 },
   { body: 0x8a4a2a, patch: null, head: 0x8a4a2a },
 ];
-const PICKUPS = [0xa8432e, 0xe9e6dd, 0x3f6a8a, 0x6f7a5a];
 
 const COLOR = {
   yard: 0xcfae7e,
@@ -222,17 +222,6 @@ function longhorn(parts, kind) {
   for (const s of [-1, 1]) parts.box(0.01, 0.03, 0.01, 0xeee6d2, x, y, s * 0.095);
 }
 
-/** A pickup facing +X. */
-function pickup(parts, rng) {
-  const color = pick(rng, PICKUPS);
-  parts.box(0.17, 0.04, 0.075, color, 0, 0.022, 0);
-  parts.box(0.06, 0.04, 0.072, color, 0.015, 0.062, 0); // the cab
-  parts.box(0.062, 0.03, 0.074, COLOR.glass, 0.016, 0.066, 0);
-  parts.box(0.075, 0.025, 0.006, color, -0.05, 0.062, 0.034); // the bed's sides
-  parts.box(0.075, 0.025, 0.006, color, -0.05, 0.062, -0.034);
-  for (const x of [-0.055, 0.055]) for (const s of [-1, 1]) parts.add(new THREE.CylinderGeometry(0.022, 0.022, 0.014, 10).rotateX(Math.PI / 2).translate(x, 0.022, s * 0.037), material(COLOR.tire));
-}
-
 /** A saguaro, as nature.js's: its column and an arm or two. */
 function saguaro(parts, x, z, scale) {
   const r = 0.026 * scale, tall = 0.4 * scale;
@@ -275,7 +264,11 @@ export function createRanch({ rng, width = 3, depth = 3, wind = 0 }) {
   parts.box(LANE.width, LANE.height, 0.2, LANE.dirt, gate.x, 0, -D + 0.1);
   for (const side of [-1, 1]) parts.box(LANE.rut.width, LANE.rut.height, 0.2, LANE.ruts, gate.x + side * LANE.rut.at, 0, -D + 0.1);
   saguaro(parts, X(-W + 0.12), -D + 0.95, 1.1);
-  if (rng() < 0.7) parts.at(X(-0.1), 0, -D + 0.9, rng() * Math.PI * 2, () => pickup(parts, rng));
+  // Its pickup in the yard: one you can drive (tractor.js).
+  if (rng() < 0.7) {
+    const yaw = rng() * Math.PI * 2;
+    yard(group, createFarmPickup(Math.floor(rng() * 8)), X(-0.1), -D + 0.9, yaw, 'pickup');
+  }
 
   // In front: the corral of horses on the house's side, the pasture of longhorns on the other.
   const front = D - 0.08, start = yardFront + 0.12;

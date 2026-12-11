@@ -37,7 +37,7 @@ What a card lets you do:
 | A building, or one of its floors | **Add a floor**, **Remove the top floor** |
 | A crane | **Get it working**, **Finish the work**, **Take it down** |
 | A heliport with no helicopter | **Land a helicopter** |
-| A car, or your convertible | **Drive** |
+| A car, your convertible, a farm's tractor or pickup | **Drive** |
 | A heliport with a helicopter | **Fly** |
 | A boat | **Drive** |
 
@@ -69,13 +69,13 @@ Click a car (in a driveway, at the curb, in the station's car park, or your conv
 - **What stops you**: buildings, the station, the farm buildings and fountains. Hit one at an angle and you slide along it.
 - **Into the water**: drive off a bank and the car wades in, then floats where it's deep, paddling slowly. Bridges carry you over dry.
 - **What you knock about**: trees and signs topple; parked cars, the cars driving round, benches and people get shoved and tumble. Hit a car on the road and it's a wreck.
-- **Through the fields**: the corn falls flat the way you're going, so your trail through a field stays.
+- **Through the fields**: corn falls flat the way you're going, wheat and cabbages are crushed, and every tyre leaves a muddy rut, so your trail through a field stays.
 - **Pens**: a farm's paddock or a ranch's corral breaks when you drive into its fence, and its animals get out.
 - **From behind**: press **C** (or **From behind**) to see the road from just behind the car, as in a racing game, with a sky and haze in the distance. Again to go back above.
 - **Lights**: at night the headlights light the road; **H** (or **High beams**) for the high beams.
 - **Parking**: **Park** (or Esc) puts the car back where it was.
 
-Your convertible is almost twice as quick as the others, quicker off the line and sharper to steer.
+Your convertible is almost twice as quick as the others, quicker off the line and sharper to steer. A farm's **tractor** is slow, but no slower off the road than on it, so it's the one for ploughing a trail through the fields; the **farm pickup** handles the lanes and the fields better than the town's cars. Click either for its card, then **Drive**.
 
 ## Fly a helicopter
 
@@ -99,7 +99,7 @@ Boats are all round the island: the container ship and the ferry in the port, sa
 
 ## Putting it back
 
-Press **R** (or the ↻ button) and everything goes back: what you drive parks, the wrecks are cleared and the roads fill again, the fences are mended and the animals back in their pens, the wild horses back on their grounds, the corn stands up and the boats return to their berths.
+Press **R** (or the ↻ button) and everything goes back: what you drive parks, the wrecks are cleared and the roads fill again, the fences are mended and the animals back in their pens, the wild horses back on their grounds, the crops stand up, the ruts are smoothed and the boats return to their berths.
 
 ## Day and night
 
@@ -117,7 +117,8 @@ The sun crosses the sky, its shadows turning with it, gold at sunrise and sunset
 - **Roads** join the towns over the hills and across the rivers on bridges, with level crossings, traffic lights, stop signs, street names and speed limits. Cars drive round them, stopping at red lights and stop signs.
 - **Hills** roll up to four levels; **lakes** and **rivers** cut through them; the island's shore has a sandy beach and the sea goes on to the horizon.
 - **The coast**: a port town with the ferry terminal, container quay and a marina; a marina town; and a cove.
-- **Farms**: a farmhouse, a barn, often a silo and a windmill, a paddock of cows, fields, and a dirt lane to the road. Beside the farms nearest the towns lie big cornfields with a lane round them.
+- **Farms**: a farmhouse, a barn, often a silo and a windmill, a tractor in the yard and a pickup by the house, a paddock of cows, and a dirt lane to the road. Tractors and pickups drive up and down the lanes.
+- **Fields**: beside the farms nearest the towns lie big fields, from 5 by 7 to 8 by 12 tiles, with a lane round them: tall corn, golden wheat or green cabbages in rows, or just ploughed furrows.
 - **The desert**: a quarter of the island, with red-rock hills, saguaros and Joshua trees, and ranches with corrals of horses and pastures of longhorns.
 - **Wild horses** roam the open country in herds. They bolt from your car (or a low helicopter), and get up again if you knock one over.
 - **Woods and meadows** cover the rest.

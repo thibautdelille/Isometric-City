@@ -118,6 +118,11 @@ const BOAT_CARDS = {
   sailboat: ["Sailboat", "Goes with the wind: fastest across it, slow heading into it."],
   motorboat: ["Motorboat", "The fastest thing on the water. It slides round its turns."],
 };
+// A farm's tractor or pickup (city/tractor.js) drives like a car.
+const FARM_CARDS = {
+  tractor: ["Tractor", "Slow, but no slower off the road than on it. Plough a trail through the fields."],
+  pickup: ["Farm pickup", "Handles the dirt lanes and the fields better than the town's cars."],
+};
 const CRANES = {
   ready: ["Done", "ci-passing", "The work's finished: its beacon's green. Take it down when you like."],
   deploying: ["At work", "ci-pending", "Lifting the next load into place."],
@@ -153,6 +158,10 @@ function carCard(plate) {
 function cardHtml(pick) {
   if (!pick) return "";
   if (pick.part === "convertible") return card(`<div class="unit-title">Your convertible</div><div class="muted">The fastest car in town, top down. Take it for a spin.</div>`);
+  if (pick.farm) {
+    const [title, text] = FARM_CARDS[pick.part] || ["A farm truck", ""];
+    return card(`<div class="unit-title">${title}</div><div class="muted">${text}</div>`);
+  }
   if (pick.part === "boat") {
     const [title, text] = BOAT_CARDS[pick.kind] || ["A boat", ""];
     return card(`<div class="unit-title">${title}</div><div class="muted">${text}</div>`);
@@ -241,7 +250,7 @@ function cardHtml(pick) {
 function renderCard() {
   const el = $("#city-card");
   const pick = picked;
-  const bar = !pick ? "" : pick.part === "car" || pick.part === "convertible" ? DRIVE_BAR : pick.part === "boat" ? SAIL_BAR : pick.helicopter ? FLY_BAR : "";
+  const bar = !pick ? "" : pick.part === "car" || pick.part === "convertible" || pick.farm ? DRIVE_BAR : pick.part === "boat" ? SAIL_BAR : pick.helicopter ? FLY_BAR : "";
   const markup = pick ? cardHtml(pick) : "";
   if (!markup) {
     picked = null;

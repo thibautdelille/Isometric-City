@@ -10,9 +10,11 @@
 // on the ground it turns at the rate you ask and doesn't skid, as the
 // scripted cars did, since real tyres made it slide wide and keep turning
 // after you let go. It's slower off the roads, and your convertible
-// (convertible.js) is faster than the rest. Hold Space to drift: the back
+// (convertible.js) is faster than the rest; a farm's tractor is slow but no
+// slower off the road, and its pickup does better there (tractor.js). Hold Space to drift: the back
 // swings out round the front wheels and it takes the corner tighter, its
-// back tyres leaving skid marks (skids.js). It can drive into the sea, a
+// back tyres leaving skid marks (skids.js); through a field, all four leave
+// muddy ruts. It can drive into the sea, a
 // lake or a river: it wades slowly through the shallows, and where it's deep
 // it floats and paddles like a boat, leaving rings on the water behind it
 // and splashing when it lands in it (water.js). Tipped over, it rights itself
@@ -23,7 +25,7 @@
 import * as THREE from "three";
 import * as CANNON from "cannon-es";
 import { Physics, S, GROUP, GRAVITY } from "./physics.js";
-import { Skids } from "./skids.js";
+import { RUTS, Skids } from "./skids.js";
 import { Wake } from "./water.js";
 import { Chase } from "./chase.js";
 
@@ -116,6 +118,8 @@ export class Driver {
     scene.add(this.group);
     this.physics = new Physics(town, scene);
     this.skids = new Skids(this.group);
+    this.ruts = new Skids(this.group, RUTS); // every tyre's, through a field
+    this.rutShape = undefined; // the town's shape the ruts are in
     this.wake = new Wake(this.group);
     this.wet = 0; // how much of its body is under water, 0 to 1
     this.rippled = 0; // seconds since its last ring
@@ -287,6 +291,7 @@ export class Driver {
     this.#recover(dt);
     this.#place();
     this.#skid(drifting);
+    this.#rut();
 
     // The camera after it.
     const t = this.iso.target;
@@ -472,6 +477,25 @@ export class Driver {
   }
 
   /**
+   * Its tyres' muddy ruts through a field (corn.js's), kept as long as the
+   * fields are: till you tidy up, or the countryside changes.
+   */
+  #rut() {
+    if (this.town.shape !== this.rutShape) {
+      this.rutShape = this.town.shape;
+      this.ruts.clear();
+    }
+    const moving = Math.abs(this.speed) > 0.05;
+    this.vehicle.wheelInfos.forEach((wheel, i) => {
+      const hit = wheel.raycastResult;
+      const at = wheel.isInContact && moving && new THREE.Vector3(hit.hitPointWorld.x, hit.hitPointWorld.y, hit.hitPointWorld.z).divideScalar(S);
+      if (!at || this.town.world.getTile(Math.floor(at.x), Math.floor(at.z))?.type !== "cornfield") return void this.ruts.mark(i, null);
+      at.y += this.town.corn?.crushedAt(at.x, at.z) || 0; // over the crop it crushed
+      this.ruts.mark(i, at, new THREE.Vector3(hit.hitNormalWorld.x, hit.hitNormalWorld.y, hit.hitNormalWorld.z));
+    });
+  }
+
+  /**
    * Leans the car back toward the ground's slope under its wheels (upright,
    * in the air), and damps its pitching and rolling while it's on the ground,
    * so a hill or a kerb doesn't flip it. A hard enough knock still can.
@@ -562,7 +586,7 @@ export class Driver {
   /** The parked car a pick points at, or null (not the house, if the car's gone). */
   #parkedCar(pick) {
     const o = pick && this.town.partObject(pick);
-    return o && (o.userData.part === "car" || o.userData.part === "convertible" || o.userData.ticket) ? o : null;
+    return o && (o.userData.part === "car" || o.userData.part === "convertible" || o.userData.farmVehicle || o.userData.ticket) ? o : null;
   }
 
   /** The car where its body is: the body's origin CHASSIS.weight above the ground under it. */
@@ -579,10 +603,10 @@ export class Driver {
     }
   }
 
-  /** A car's wheels (tyres and hubs: car.js's and convertible.js's), each with its spring's number in #build. */
+  /** A car's wheels (tyres and hubs: car.js's, convertible.js's and tractor.js's), each with its spring's number in #build. */
   #wheelsOf(car) {
     return car.children
-      .filter((o) => o.isMesh && o.geometry?.type === "CylinderGeometry" && o.position.y < 0.04 && Math.abs(o.position.z) > 0.05)
+      .filter((o) => o.isMesh && o.geometry?.type === "CylinderGeometry" && (o.userData.wheel || o.position.y < 0.04) && Math.abs(o.position.z) > 0.05)
       .map((mesh) => ({ mesh, y: mesh.position.y, wheel: (mesh.position.x > 0 ? 0 : 1) + (mesh.position.z > 0 ? 0 : 2) }));
   }
 

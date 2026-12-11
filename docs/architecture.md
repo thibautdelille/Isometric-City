@@ -13,7 +13,7 @@ The game is a static page and a tiny server. There's no build step and no framew
 
 ## The City (`public/city/`)
 
-**Copied from Rodin, unchanged.** Every file in `public/city/` is Rodin's (`public/city/` in the Rodin repo), as it was at Rodin's commit `0ffcb15` ("City: break the farms' fences, and let their animals out"). Keep them unchanged, so they can be copied over again when Rodin's City moves on: wrap them or pass options from `app.js` or `world.js` instead. Their comments talk about PRs, tickets and worktrees because that's what Rodin draws with them; here the same fields mean houses, cars and construction (see below). Rodin's `docs/architecture.md` describes each file.
+**Copied from Rodin, unchanged.** Every file in `public/city/` is Rodin's (`public/city/` in the Rodin repo), as it was at Rodin's commit `ebe0b0f` ("City: grow bigger fields, and drive the farms' tractors and pickups"). Keep them unchanged, so they can be copied over again when Rodin's City moves on: wrap them or pass options from `app.js` or `world.js` instead. Their comments talk about PRs, tickets and worktrees because that's what Rodin draws with them; here the same fields mean houses, cars and construction (see below). Rodin's `docs/architecture.md` describes each file.
 
 `city-canvas.js`'s `mountCityCanvas(container, { onPick })` sets up the renderer, the camera, the sky, the physics and everything that moves, and returns the City:
 

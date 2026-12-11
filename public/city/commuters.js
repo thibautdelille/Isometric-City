@@ -13,6 +13,11 @@
 // parked cars, and another car sets off somewhere out of sight a few seconds
 // later. Refresh clears the wrecks and fills the roads again.
 //
+// On the farms' dirt lanes (lane.js), tractors and pickups (tractor.js) do
+// the same, slower, a Commuters of their own (LANES): a lane's one track, so
+// they keep to its right and pass close; at a lane's end (a farm's gate, or
+// where it meets the road) they turn back.
+//
 // A car's way through a tile is a line of points from where it comes in to
 // where it leaves, in the tile's own coordinates (its middle at 0, 0): a
 // straight line, a quarter circle round the corner it turns (the same
@@ -21,30 +26,45 @@ import * as THREE from 'three';
 import { createCar, pickCar } from './car.js';
 import { DIRECTIONS } from './road.js';
 import { lightAt } from './traffic.js';
+import { createFarmVehicle } from './tractor.js';
 
-const LANE = 0.19; // from the road's middle to a lane's
-const ASPHALT = 0.012; // road.js's: the cars drive on top of it
-const SPEED = { town: 1, open: 1.8 }; // tiles a second
+// Where they drive: the tiles' types, from the middle to their lane's,
+// how high they drive (on road.js's asphalt, or lane.js's dirt), their top
+// speeds (tiles a second, in the towns and between them), a car every so
+// many tiles, at most, and what to make one with.
+export const ROADS = { types: ['road', 'crossing'], lane: 0.19, top: 0.012, speed: { town: 1, open: 1.8 }, every: 6, most: 40, make: (random) => createCar(pickCar(random)), name: 'commuter' };
+export const LANES = {
+  types: ['lane'],
+  lane: 0.08,
+  top: 0.01,
+  speed: { town: 1.2, open: 1.2 },
+  every: 14,
+  most: 14,
+  make: (random) => {
+    const vehicle = createFarmVehicle(random);
+    vehicle.userData.pace = vehicle.name === 'tractor' ? 0.45 : 1; // a tractor's slower
+    return vehicle;
+  },
+  name: 'farmhand',
+};
 const ACCEL = 1.2; // tiles a second, a second
 const BRAKE = { gentle: 2.5, hard: 8 };
 const FOLLOW = 0.42; // from a car's middle to the middle of the one ahead, stopped
 const LOOK = 1.4; // how far ahead it looks, in tiles
 const STOP_SIGN = 0.8; // seconds at a stop sign
-const EVERY = 6; // road tiles a car
 const CLEAR = 1.5; // seconds: a car this close to a junction (at its speed), coming to it, has to be let through
-const MAX = 40; // cars
 const RESPAWN = 4; // seconds after a wreck, a car sets off again
 const AWAY = 8; // tiles from the car you drive, at the least, where it sets off
 const NEAR = 3, FAR = 4; // tiles: a body near the car you drive; none past FAR
 
-const paths = new Map(); // "in,out" → a way through a tile
+const paths = new Map(); // "in,out,lane" → a way through a tile
 
 /** The right-hand side of going (dx, dz): cars' +X is their left. */
 const right = ({ dx, dz }) => ({ x: -dz, z: dx });
 
-/** A car's way through a tile, going in along direction `i` and out along `o` (DIRECTIONS' indices). */
-function pathFor(i, o) {
-  const key = `${i},${o}`;
+/** A car's way through a tile, going in along direction `i` and out along `o` (DIRECTIONS' indices), `LANE` from the middle. */
+function pathFor(i, o, LANE) {
+  const key = `${i},${o},${LANE}`;
   if (paths.has(key)) return paths.get(key);
   const a = DIRECTIONS[i], b = DIRECTIONS[o];
   const ra = right(a), rb = right(b);
@@ -95,12 +115,13 @@ function rng(seed) {
 }
 
 export class Commuters {
-  /** The cars on `town`'s roads, in `scene`; near the car you drive, bodies in `physics`. */
-  constructor({ town, scene, physics }) {
+  /** The cars on `town`'s roads (or what `on` says: ROADS or LANES), in `scene`; near the car you drive, bodies in `physics`. */
+  constructor({ town, scene, physics, on = ROADS }) {
+    this.on = on;
     this.town = town;
     this.physics = physics;
     this.group = new THREE.Group();
-    this.group.name = 'commuters';
+    this.group.name = `${on.name}s`;
     scene.add(this.group);
     this.cars = [];
     this.signature = undefined;
@@ -138,8 +159,7 @@ export class Commuters {
   // ------------------------------------------------------------------------
 
   #isRoad(x, z) {
-    const type = this.town.world.getTile(x, z)?.type;
-    return type === 'road' || type === 'crossing';
+    return this.on.types.includes(this.town.world.getTile(x, z)?.type);
   }
 
   /** Clears the cars and sets off new ones over the town's roads. */
@@ -152,9 +172,9 @@ export class Commuters {
     this.cars = [];
     this.roads = [];
     for (const tile of this.town.world.tiles) {
-      if (tile.type === 'road' && !this.town.junctions.has(`${tile.x},${tile.z}`)) this.roads.push([tile.x, tile.z]);
+      if (tile.type === this.on.types[0] && !this.town.junctions.has(`${tile.x},${tile.z}`)) this.roads.push([tile.x, tile.z]);
     }
-    this.target = Math.min(MAX, Math.round(this.roads.length / EVERY));
+    this.target = Math.min(this.on.most, Math.round(this.roads.length / this.on.every));
     const random = rng(String(this.signature));
     for (let tries = 0; this.cars.length < this.target && tries < this.target * 4; tries++) this.#spawn(random, 0, null);
   }
@@ -175,12 +195,12 @@ export class Commuters {
       const o = arms[Math.floor(random() * arms.length)];
       const back = arms.find((k) => k !== o);
       const i = back === undefined ? o : (back + 2) % 4;
-      const path = pathFor(i, o);
+      const path = pathFor(i, o, this.on.lane);
       const s = random() * path.length;
       const p = along(path, s);
       if (this.cars.some((c) => Math.hypot(c.object.position.x - (x + 0.5 + p.x), c.object.position.z - (z + 0.5 + p.z)) < 0.7)) continue;
-      const object = createCar(pickCar(random));
-      object.name = 'commuter';
+      const object = this.on.make(random);
+      object.name = this.on.name;
       this.group.add(object);
       const c = { kind: 'car', object, x, z, i, o, path, s, v: 0, vx: 0, vz: 0, halt: 0, halted: false, body: null, loose: false };
       c.next = this.#choose(x + DIRECTIONS[o].dx, z + DIRECTIONS[o].dz, o);
@@ -242,7 +262,7 @@ export class Commuters {
     const crossing = town.crossings.find((k) => k.x === nx && k.z === nz);
     if (crossing && crossing.closed > 0.02) room = Math.min(room, line);
 
-    const limit = town.streetNames.has(`${c.x},${c.z}`) ? SPEED.town : SPEED.open;
+    const limit = (town.streetNames.has(`${c.x},${c.z}`) ? this.on.speed.town : this.on.speed.open) * (c.object.userData.pace ?? 1);
     const want = Math.min(limit, Math.sqrt(2 * BRAKE.gentle * Math.max(0, room)));
     const before = c.v;
     c.v = c.v < want ? Math.min(want, c.v + ACCEL * dt) : Math.max(want, c.v - BRAKE.hard * dt);
@@ -264,7 +284,7 @@ export class Commuters {
       c.i = c.o;
       c.o = c.next;
       c.next = this.#choose(c.x + DIRECTIONS[c.o].dx, c.z + DIRECTIONS[c.o].dz, c.o);
-      c.path = pathFor(c.i, c.o);
+      c.path = pathFor(c.i, c.o, this.on.lane);
       c.halt = 0;
       c.halted = false;
     }
@@ -295,7 +315,7 @@ export class Commuters {
     const nose = way.clone().addScaledVector(up, -way.dot(up)).normalize();
     const side = new THREE.Vector3().crossVectors(up, nose);
     c.object.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, up, nose));
-    c.object.position.set(x, g(x, z) + ASPHALT, z);
+    c.object.position.set(x, g(x, z) + this.on.top, z);
     c.hx = at.wx;
     c.hz = at.wz;
     c.vx = at.wx * c.v;

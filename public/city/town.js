@@ -17,11 +17,12 @@
 // and, leaving a town, a sign to the towns ahead (traffic.js). Both cross water on bridges
 // (bridge.js). Forests and meadows (nature.js) cover the open country
 // round them. Farms (farm.js) dot the country too, their windmills turning,
-// each with a dirt lane (lane.js) to the nearest road; beside those nearest
-// the towns, a big cornfield (corn.js) with a lane round it, which the car
-// you drive leaves its trail in. A quarter of the island is desert
-// (terrain.js's planDesert): cacti and Joshua trees instead of woods, and
-// ranches (ranch.js) instead of farms, with no cornfields.
+// each with a dirt lane (lane.js) to the nearest road, tractors and pickups
+// driving along them (commuters.js); beside those nearest the towns, a big
+// field of corn, wheat, cabbages or ploughed soil (corn.js) with a lane round
+// it, which the car you drive leaves its trail in. A quarter of the island
+// is desert (terrain.js's planDesert): cacti and Joshua trees instead of
+// woods, and ranches (ranch.js) instead of farms, with no fields.
 //
 // The model (from cityModel() in app.js):
 //   { cities: [{ id, neighborhoods: [{ id, name, lots: [{ id, stage, garage, car }] }],
@@ -118,7 +119,7 @@ import { createRanch } from "./ranch.js";
 import { createLane, drapeLane } from "./lane.js";
 import { drape } from "./drape.js";
 import { createNature, disposeNature, planNature } from "./nature.js";
-import { createCorn } from "./corn.js";
+import { createCorn, CROPS } from "./corn.js";
 import { route } from "./route.js";
 import { coveAnchorages, createMarina, createPort, placeOnSite, planCoast } from "./coast.js";
 import { createParkingSection, sectionWidth } from "./parking.js";
@@ -143,10 +144,10 @@ const BRIDGE = 7; // tiles of water a bridge spans, at most
 const FARMS = 20; // farms out in the country, at most
 const FARM = { depth: 3, widths: [3, 4], apart: 15 }; // tiles; tiles between two farms' middles
 const COUNTRY_CLEAR = 2; // tiles between a farm and anything else built, or water
-// Cornfields (corn.js) beside the farms nearest the towns: how many at most,
-// their sides (tiles, inside the dirt lane round each), and how many sizes
-// and sides of its farm to try for each.
-const CORN = { most: 12, long: [6, 10], short: [4, 7], tries: 12 };
+// Fields (corn.js: corn, wheat, cabbages, ploughed) beside the farms nearest
+// the towns: how many at most, their sides (tiles, inside the dirt lane round
+// each), and how many sizes and sides of its farm to try for each.
+const CORN = { most: 16, long: [7, 12], short: [5, 8], tries: 16 };
 const BRIDGE_COST = { rail: 4, road: 3 }; // a tile of bridge
 const CROSSING_REACH = 2.2; // a crossing closes while a train's car is this near (tiles)
 const BARRIER_SPEED = 1.6; // of a barrier's travel, a second
@@ -746,6 +747,7 @@ export class Town {
     this.lots = new Map(); // a lot's id → its house
     this.parked = new Map(); // `${town id}:${ticket}` parked in a station's lot → its car
     this.convertible = null; // your convertible, at your station (convertible.js)
+    this.farmVehicles = new Map(); // the farms' tractors and pickups, which you can drive (tractor.js): key → object
     this.harbor = null; // the boats on the sea (harbor.js), which city-canvas.js moors
     // The coast's towns, port, marinas and cove (coast.js), rebuilt with the
     // towns: { sites, berths, slips, anchorages, solids }, for harbor.js; and
@@ -857,14 +859,16 @@ export class Town {
    * 'garage-slot' (where a house with no garage would have one) or 'car',
    * whose ticket is the lot's car; a car in a station's lot is { id: null,
    * part: 'car', ticket, city (its town's id) }; your convertible is
-   * { id: null, part: 'convertible', city }; a boat on the sea is { id:
-   * null, part: 'boat', boat (its number, harbor.js's), kind }. Null for
-   * anything else.
+   * { id: null, part: 'convertible', city }; a farm's tractor or pickup is
+   * { id: null, part: 'tractor' or 'pickup', farm (its key) }; a boat on the
+   * sea is { id: null, part: 'boat', boat (its number, harbor.js's), kind }.
+   * Null for anything else.
    */
   pickOf(object) {
     for (let o = object; o; o = o.parent) {
       if (o.userData.part === "boat") return { id: null, part: "boat", ticket: null, boat: o.userData.boat, kind: o.userData.kind };
       if (o.userData.part === "convertible") return { id: null, part: "convertible", ticket: null, city: o.userData.city };
+      if (o.userData.farmVehicle) return { id: null, part: o.userData.part, ticket: null, farm: o.userData.farmVehicle };
       if (o.userData.ticket && !o.userData.rodin) return { id: null, part: "car", ticket: o.userData.ticket, city: o.userData.city };
       const lot = o.userData.rodin;
       if (lot) {
@@ -884,6 +888,7 @@ export class Town {
   partObject(pick) {
     if (!pick) return null;
     if (pick.part === "convertible") return this.convertible || null;
+    if (pick.farm) return this.farmVehicles.get(pick.farm) || null;
     if (pick.part === "boat") return this.harbor?.boatOf(pick) || null;
     if (!pick.id) return this.parked.get(`${pick.city}:${pick.ticket}`) || null;
     const lot = this.lots.get(pick.id);
@@ -1720,8 +1725,9 @@ export class Town {
    * own way: on level ground (a hill's top or a terrace too), dry and clear
    * of the towns, track and roads, the nearest the towns with a cornfield
    * beside them (#cornfields). Each has a dirt lane from its gate to the
-   * nearest road (#lanes), and each field a lane round it. Only for the look: they're not lots, so picking
-   * one picks nothing. The same every time for the same towns.
+   * nearest road (#lanes), and each field a lane round it. They're not
+   * lots: picking one picks only its tractor or pickup, to drive. The same
+   * every time for the same towns.
    */
   #countryside(levels, water) {
     const world = this.world;
@@ -1742,6 +1748,7 @@ export class Town {
       }
       return true;
     };
+    this.farmVehicles.clear();
     const farms = [];
     for (let tries = 0; farms.length < FARMS && tries < FARMS * 60; tries++) {
       const width = FARM.widths[Math.floor(rng() * FARM.widths.length)], depth = FARM.depth;
@@ -1761,6 +1768,12 @@ export class Town {
       world.placeArea(tiles, group, "farm");
       group.position.y = heights[z0 * N + x0];
       if (sails) this.sails.push(sails);
+      // Its tractor and pickup, which you can pick and drive.
+      group.traverse((o) => {
+        if (o.userData.part !== "tractor" && o.userData.part !== "pickup") return;
+        o.userData.farmVehicle = `${x0},${z0}:${o.userData.part}`;
+        this.farmVehicles.set(o.userData.farmVehicle, o);
+      });
       // The tile just outside its gate, and the way out (its -Z, turned as the farm is).
       const turned = (lx, lz) => [lx * Math.cos(angle) + lz * Math.sin(angle), -lx * Math.sin(angle) + lz * Math.cos(angle)];
       const [ox, oz] = turned(gate.x, gate.z - 0.5);
@@ -1772,12 +1785,12 @@ export class Town {
   }
 
   /**
-   * A cornfield (corn.js) beside each of the farms nearest the towns, up to
-   * CORN.most: on the farm's level ground, on a side but its gate's, with a
+   * A field (corn.js) beside each of the farms nearest the towns, up to
+   * CORN.most, of corn, wheat, cabbages or ploughed soil: on the farm's level ground, on a side but its gate's, with a
    * dirt lane right round it (laid by #lanes, which joins it to the farm's
    * lane or the road). Its tiles are "cornfield" tiles, so nothing else is
-   * built or grows there. Returns [{ x, z, w, d, along, ring, gate }]: the
-   * field's tiles, the way its rows run ('x' or 'z'), its lane's tiles
+   * built or grows there. Returns [{ x, z, w, d, along, crop, ring, gate }]: the
+   * field's tiles, the way its rows run ('x' or 'z'), its crop, its lane's tiles
    * ([[x, z]] round it) and where a lane leaves it ({ x, z, out }).
    */
   #cornfields(farms, heights, water) {
@@ -1824,6 +1837,9 @@ export class Town {
         if (fits(rx, rz, rw, rd, h)) field = { x: rx + 1, z: rz + 1, w: fw, d: fd, along: alongX ? "x" : "z" };
       }
       if (!field) continue;
+      // Its crop, from its own seed (the others' layout stays the same).
+      const crops = seeded(`crop:${field.x},${field.z}`);
+      field.crop = CROPS[Math.floor(crops() * CROPS.length)];
       const { x, z, w: fw, d: fd } = field;
       // The lane round it, and where it leaves: the ring's tile nearest the farm's gate, heading out.
       field.ring = [];

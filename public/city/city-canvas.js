@@ -10,7 +10,7 @@ import { partOf } from "./house.js";
 import { Driver } from "./drive.js";
 import { Pilot } from "./fly.js";
 import { Harbor } from "./harbor.js";
-import { Commuters } from "./commuters.js";
+import { Commuters, LANES } from "./commuters.js";
 import { Horses } from "./horses.js";
 import { Pens } from "./pens.js";
 import { Sky } from "./sky.js";
@@ -263,6 +263,8 @@ export function mountCityCanvas(container, { onPick = () => {} } = {}) {
   // The cars driving round the roads (commuters.js): moved before the
   // physics steps, so the car you drive meets them where they are.
   const commuters = new Commuters({ town, scene, physics: driver.physics });
+  // And the tractors and pickups up and down the farms' dirt lanes.
+  const farmhands = new Commuters({ town, scene, physics: driver.physics, on: LANES });
   // The wild horses out in the country (horses.js): they bolt from the car
   // you drive, or the helicopter flying low, and the car can knock them over.
   const horses = new Horses({ town, scene, physics: driver.physics });
@@ -293,6 +295,7 @@ export function mountCityCanvas(container, { onPick = () => {} } = {}) {
   const frame = () => {
     const dt = Math.min(clock.getDelta(), 0.1);
     commuters.update(dt, driver);
+    farmhands.update(dt, driver);
     driver.update(dt);
     if (driver.car) town.corn?.trample(driver.car, driver.speed);
     pilot.update(dt);
@@ -311,6 +314,7 @@ export function mountCityCanvas(container, { onPick = () => {} } = {}) {
     chase.paint(sky);
     moving.length = 0;
     for (const c of commuters.cars) moving.push(c.object);
+    for (const c of farmhands.cars) moving.push(c.object);
     if (driver.car) moving.push(driver.car);
     lights.update(sky, moving, driver.car, pilot.craft);
     fog.update(dt, sky.fog, sky.fogColor);
@@ -338,6 +342,7 @@ export function mountCityCanvas(container, { onPick = () => {} } = {}) {
     pilot,
     harbor,
     commuters,
+    farmhands,
     horses,
     pens,
     /**
@@ -379,8 +384,10 @@ export function mountCityCanvas(container, { onPick = () => {} } = {}) {
       driver.physics.tidy();
       pens.home();
       driver.skids.clear();
+      driver.ruts.clear();
       town.corn?.standUp();
       commuters.refill(driver);
+      farmhands.refill(driver);
       horses.home();
     },
     /** Drives the car a pick (a car's, from onPick) points at; returns whether it could. */

@@ -1,6 +1,7 @@
 // (Rodin) A farm out in the country, over several tiles: a farmhouse with its
 // porch, a red barn with a gambrel roof, a silo, a fenced paddock with cows,
-// fields of crops and, on some, a windmill whose sails turn; its lane comes in
+// fields of crops and, on some, a windmill whose sails turn; on most, a
+// tractor and a pickup in the yard, which you can drive; its lane comes in
 // at the gate, the middle of its back edge. In the style of
 // the isometric-city assets (kit.js's flat-shaded low-poly), but not copied
 // from that project.
@@ -16,6 +17,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { material, mesh } from './kit.js';
 import { LANE } from './lane.js';
+import { createFarmPickup, createTractor } from './tractor.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const ONE = new THREE.Vector3(1, 1, 1);
@@ -55,7 +57,6 @@ const COLOR = {
   trunk: 0x6b4a2f,
   leaves: 0x4e9a45,
   water: 0x5d9fc4,
-  tractor: [0x3f8a3c, 0xc23b2c, 0x2f6db5],
   tire: 0x2a2a2a,
   hoof: 0x3a3330,
 };
@@ -359,25 +360,24 @@ function field(parts, crop, x0, x1, z0, z1, rng) {
   for (let k = 0; k < rows; k++) parts.box(look.width, look.height, d - 0.06, look.color, start + k * look.gap, 0.012, cz);
 }
 
-/** A small tractor facing +X. */
-function tractor(parts, rng) {
-  const color = pick(rng, COLOR.tractor);
-  parts.box(0.1, 0.045, 0.05, color, 0.01, 0.03, 0); // body and hood
-  parts.box(0.05, 0.06, 0.055, color, -0.03, 0.075, 0); // cab
-  parts.box(0.045, 0.045, 0.058, COLOR.glass, -0.03, 0.08, 0);
-  parts.box(0.055, 0.008, 0.06, 0x2a2a2a, -0.03, 0.135, 0); // its roof
-  parts.box(0.008, 0.04, 0.008, 0x333333, 0.045, 0.075, 0.01); // exhaust
-  const wheel = (x, r, w, z) => parts.add(new THREE.CylinderGeometry(r, r, w, 10).rotateX(Math.PI / 2).translate(x, r, z), material(COLOR.tire));
-  for (const s of [-1, 1]) {
-    wheel(-0.035, 0.04, 0.022, s * 0.04);
-    wheel(0.045, 0.024, 0.016, s * 0.033);
-  }
-}
-
 /** A broadleaf tree, as nature.js's. */
 function tree(parts, x, z, scale) {
   parts.box(0.035 * scale, 0.14 * scale, 0.035 * scale, COLOR.trunk, x, 0, z);
   parts.add(new THREE.IcosahedronGeometry(0.12 * scale, 0).translate(x, 0.21 * scale, z), material(COLOR.leaves));
+}
+
+/**
+ * Parks `vehicle` (tractor.js's) at (x, z) in `group`, its nose turned `yaw`
+ * from +Z: its own object, not merged, so you can pick it and drive it
+ * (town.js's pickOf, drive.js), and the car you drive can shove it.
+ */
+export function yard(group, vehicle, x, z, yaw, part) {
+  vehicle.position.set(x, 0, z);
+  vehicle.rotation.y = yaw;
+  vehicle.userData.part = part;
+  vehicle.userData.knock = 'car';
+  group.add(vehicle);
+  return vehicle;
 }
 
 export const pick = (rng, list) => list[Math.floor(rng() * list.length)];
@@ -423,7 +423,11 @@ export function createFarm({ rng, width = 3, depth = 3, wind = 0 }) {
   parts.box(0.1, 0.004, 0.034, COLOR.water, X(-W + 0.95), 0.033, -D + 1.12);
 
   const mill = rng() < 0.55;
-  if (rng() < 0.6) parts.at(X(-0.15), 0, -D + 0.95, rng() * Math.PI * 2, () => tractor(parts, rng));
+  // Its tractor, standing in the yard: one you can drive (tractor.js).
+  if (rng() < 0.6) {
+    const yaw = rng() * Math.PI * 2;
+    yard(group, createTractor(Math.floor(rng() * 8)), X(-0.15), -D + 0.95, yaw, 'tractor');
+  }
 
   // In front: the paddock on the house's side, fields on the other.
   const front = D - 0.08, start = yardFront + 0.12;
@@ -460,6 +464,9 @@ export function createFarm({ rng, width = 3, depth = 3, wind = 0 }) {
     const [x0, x1] = flip > 0 ? [a, b] : [-b, -a];
     field(parts, crop, x0, x1, start, front, rng);
   }
+
+  // And, by the house, the farm's pickup, nose along the yard.
+  if (rng() < 0.65) yard(group, createFarmPickup(Math.floor(rng() * 8)), X(-W + 0.56), -D + 0.98, (flip * Math.PI) / 2, 'pickup');
 
   parts.build(group);
   group.userData.solids = solids;
