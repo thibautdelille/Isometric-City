@@ -1,17 +1,16 @@
 {
   "name": "isometric-city",
   "private": true,
-  "version": "0.0.1",
+  "version": "0.1.0",
   "type": "module",
+  "description": "An isometric world of towns and farmland where you can drive any vehicle: cars, a convertible, a helicopter and boats.",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview"
+    "start": "node server.js",
+    "tokens": "node scripts/extract-tokens.mjs",
+    "vendor:three": "node scripts/vendor-three.mjs",
+    "vendor:cannon": "node scripts/vendor-cannon.mjs"
   },
-  "dependencies": {
-    "three": "^0.170.0"
-  },
-  "devDependencies": {
-    "vite": "^6.0.0"
+  "engines": {
+    "node": ">=20"
   }
 }

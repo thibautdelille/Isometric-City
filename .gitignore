@@ -1,3 +1,7 @@
-node_modules
-dist
+node_modules/
+dist/
 .DS_Store
+
+# Generated locally from your own Claude.app by `npm run tokens`.
+# It's derived from Claude's bundled stylesheet, so it isn't redistributed here.
+public/tokens.css

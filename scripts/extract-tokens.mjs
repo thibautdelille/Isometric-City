@@ -1,0 +1,152 @@
+#!/usr/bin/env node
+// Copies the Claude desktop app's design tokens (CSS custom properties only)
+// into public/tokens.css, so the game looks like the Code tab (as Rodin does). It reads the main
+// window stylesheet out of Claude.app's app.asar, walks the CSS, and keeps only
+// rule blocks made of custom properties (plus color-scheme), with their
+// wrapping @layer/@media/@supports, and @keyframes whose names come from CDS.
+// No app code, components or font files are copied.
+//
+// Re-run after Claude updates:  node scripts/extract-tokens.mjs [path/to/app.asar]
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ASAR = process.argv[2] || "/Applications/Claude.app/Contents/Resources/app.asar";
+const OUT = path.join(__dirname, "..", "public", "tokens.css");
+
+function readAsar(file) {
+  const fd = fs.openSync(file, "r");
+  const head = Buffer.alloc(16);
+  fs.readSync(fd, head, 0, 16, 0);
+  const pickleSize = head.readUInt32LE(4);
+  const jsonLen = head.readUInt32LE(12);
+  const json = Buffer.alloc(jsonLen);
+  fs.readSync(fd, json, 0, jsonLen, 16);
+  const header = JSON.parse(json.toString("utf8"));
+  const base = 8 + pickleSize;
+  const files = [];
+  (function walk(node, p) {
+    for (const [name, v] of Object.entries(node.files || {})) {
+      const full = `${p}/${name}`;
+      if (v.files) walk(v, full);
+      else if (!v.unpacked) files.push({ path: full, size: v.size, offset: Number(v.offset) });
+    }
+  })(header, "");
+  return {
+    files,
+    read(f) {
+      const buf = Buffer.alloc(f.size);
+      fs.readSync(fd, buf, 0, f.size, base + f.offset);
+      return buf.toString("utf8");
+    },
+  };
+}
+
+// Minimal CSS walker: returns a tree of { prelude, body?, children? }.
+function parse(css) {
+  css = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  let i = 0;
+  function block() {
+    const nodes = [];
+    let start = i;
+    while (i < css.length) {
+      const c = css[i];
+      // Escapes outside strings (Tailwind selectors like .content-\[\'\'\]).
+      if (c === "\\") {
+        i += 2;
+        continue;
+      }
+      if (c === '"' || c === "'") {
+        const q = c;
+        i++;
+        while (i < css.length && css[i] !== q) i += css[i] === "\\" ? 2 : 1;
+        i++;
+      } else if (c === "{") {
+        const prelude = css.slice(start, i).trim();
+        i++;
+        const isGroup = /^@(media|supports|layer|container|scope)\b/.test(prelude);
+        if (isGroup) {
+          nodes.push({ prelude, children: block() });
+        } else {
+          const s = i;
+          let depth = 1;
+          while (i < css.length && depth) {
+            if (css[i] === "{") depth++;
+            else if (css[i] === "}") depth--;
+            i++;
+          }
+          nodes.push({ prelude, body: css.slice(s, i - 1) });
+        }
+        start = i;
+      } else if (c === "}") {
+        i++;
+        return nodes;
+      } else if (c === ";") {
+        const stmt = css.slice(start, i).trim();
+        if (stmt.startsWith("@layer")) nodes.push({ statement: stmt });
+        i++;
+        start = i;
+      } else i++;
+    }
+    return nodes;
+  }
+  return block();
+}
+
+function splitDecls(body) {
+  const out = [];
+  let depth = 0, start = 0;
+  for (let i = 0; i < body.length; i++) {
+    const c = body[i];
+    if (c === "(") depth++;
+    else if (c === ")") depth--;
+    else if (c === ";" && depth === 0) {
+      out.push(body.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  const tail = body.slice(start).trim();
+  if (tail) out.push(tail);
+  return out.filter(Boolean);
+}
+
+function keep(nodes) {
+  const out = [];
+  for (const n of nodes) {
+    if (n.statement) continue;
+    if (n.children) {
+      const kids = keep(n.children);
+      if (kids.length) out.push(`${n.prelude}{\n${kids.join("\n")}\n}`);
+      continue;
+    }
+    if (/^@keyframes\s+(cds|-?-?cds)/i.test(n.prelude)) {
+      out.push(`${n.prelude}{${n.body}}`);
+      continue;
+    }
+    if (n.prelude.startsWith("@")) continue;
+    // Skip the Tailwind universal reset blocks (their vars are utility plumbing).
+    if (/^\*,/.test(n.prelude)) continue;
+    const decls = splitDecls(n.body).filter((d) => d.startsWith("--") || d.startsWith("color-scheme"));
+    if (decls.filter((d) => d.startsWith("--")).length < 3) continue;
+    out.push(`${n.prelude}{\n  ${decls.join(";\n  ")};\n}`);
+  }
+  return out;
+}
+
+const asar = readAsar(ASAR);
+const candidates = asar.files
+  .filter((f) => /\/\.vite\/renderer\/main_window\/assets\/MainWindowPage-[^/]+\.css$/.test(f.path))
+  .sort((a, b) => b.size - a.size);
+if (!candidates.length) {
+  console.error("Couldn't find MainWindowPage-*.css in", ASAR);
+  process.exit(1);
+}
+const src = candidates[0];
+const css = asar.read(src);
+const kept = keep(parse(css));
+const header = `/* Generated by scripts/extract-tokens.mjs from ${path.basename(path.dirname(path.dirname(path.dirname(ASAR))))}:${src.path}
+ * on ${new Date().toISOString().slice(0, 10)}. Custom properties only. Do not edit by hand. */\n`;
+fs.writeFileSync(OUT, header + kept.join("\n") + "\n");
+const count = (kept.join("\n").match(/--[\w-]+\s*:/g) || []).length;
+console.log(`Wrote ${OUT}: ${kept.length} blocks, ${count} custom properties`);
