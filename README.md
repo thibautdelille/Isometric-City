@@ -14,6 +14,8 @@ npm start
 
 Then open http://127.0.0.1:5180. It listens on this machine only.
 
+It's also played online at https://city.tibo.dev, deployed from `main` ([Hosting](docs/architecture.md#hosting)).
+
 To look like the Claude desktop app's Code tab, as Rodin does, extract its design tokens once (the page has fallbacks without them):
 
 ```bash

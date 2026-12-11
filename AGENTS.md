@@ -17,7 +17,7 @@ In your summary of the change, say which docs you updated, or why none needed it
 - **No build step.** Plain DOM in `public/app.js`; three.js and cannon-es are vendored ES modules in `public/vendor/`. No bundler, no framework.
 - **Few dependencies.** Node's standard library; nothing to `npm install`.
 - **Local and safe.**
-  - The server listens on 127.0.0.1 only and checks the Host header. It only serves files.
+  - The server listens on 127.0.0.1 only and checks the Host header. It only serves files. Hosted (city.tibo.dev), it listens wider only for the names in `PUBLIC_HOSTS`.
   - The game keeps its state in the browser's localStorage, under `isocity.*`.
   - Destructive actions take a second click to confirm (New world).
 - **The City's copied files stay unchanged.** Everything in `public/city/` is copied from Rodin (see `docs/architecture.md`). Use its options, or wrap it from `app.js` and `world.js`. To take a newer City, copy Rodin's committed `public/city/` over it whole and note the commit in `docs/architecture.md`.

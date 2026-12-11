@@ -4,7 +4,7 @@ The game is a static page and a tiny server. There's no build step and no framew
 
 | What | File |
 |---|---|
-| Serves `public/` on 127.0.0.1:5180 (GET and HEAD only, checking the Host header) | `server.js` |
+| Serves `public/` on 127.0.0.1:5180 (GET and HEAD only, checking the Host header); with `PUBLIC_HOSTS` set, on every interface for those names only (see Hosting) | `server.js` |
 | The page: the top bar, the City, the card, Find, the loading scene's box, the toast | `public/index.html` |
 | The game round the City: cards and their buttons, Find (⌘F), the towns menu, the time of day, New world, Put back (R) | `public/app.js` |
 | The world: towns, neighborhoods, houses, buildings, cars and stations made up from a seed; your edits over it, by lot; the names the cards show | `public/world.js` |
@@ -58,3 +58,7 @@ What you change on a card is kept in localStorage (`isocity.world`: the seed, an
 | cannon-es (physics, for driving) | `public/vendor/cannon-es.js` | `npm run vendor:cannon` (version pinned in `scripts/vendor-cannon.mjs`) | `public/vendor/CANNON-LICENSE.txt` |
 
 `public/tokens.css` is the Claude desktop app's design tokens, extracted from your own Claude.app by `npm run tokens` (`scripts/extract-tokens.mjs`). It's derived from Claude's stylesheet, so like Rodin's it isn't in git; `styles.css` falls back to its own values without it.
+
+## Hosting
+
+It's played at https://city.tibo.dev, from Railway: a service built from this repository's `main` branch, which runs `npm start` on every push. Railway gives the server its `PORT`, and the service sets `PUBLIC_HOSTS` to the names it answers to (`city.tibo.dev` and its Railway domain). With `PUBLIC_HOSTS` set the server listens on every interface, as Railway's proxy needs, and still turns away any other Host. The name is a CNAME at tibo.dev's DNS (GoDaddy) pointing at Railway.
