@@ -33,6 +33,16 @@ const LOOK_AGAIN = 1000; // ms between looks for new cars, boats and horses
 const plainBeforeRender = THREE.Object3D.prototype.onBeforeRender;
 const noHit = () => {};
 
+// A copy of a batched mesh would take its layer, and not be drawn: the car
+// you drive and the helicopter you fly are copies of the parked ones
+// (drive.js, fly.js). Copies are drawn, on the default layer.
+const copy = THREE.Object3D.prototype.copy;
+THREE.Object3D.prototype.copy = function (source, recursive) {
+  copy.call(this, source, recursive);
+  if (this.layers.mask === 1 << HIDDEN) this.layers.set(0);
+  return this;
+};
+
 /** Batches `city`'s still meshes, now, each time its towns are built again, and as cars come and go. */
 export function batchCity(city) {
   const still = new THREE.Group(); // the map's batches
