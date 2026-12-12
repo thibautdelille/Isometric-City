@@ -9,6 +9,8 @@ The game is a static page and a tiny server. There's no build step and no framew
 | The game round the City: cards and their buttons, Find (⌘F), the towns menu, the time of day, New world, Put back (R) | `public/app.js` |
 | The world: towns, neighborhoods, houses, buildings, cars and stations made up from a seed; your edits over it, by lot; the names the cards show | `public/world.js` |
 | The look: Rodin's styles for the City, its cards, menus and controls, over the Claude desktop design tokens | `public/styles.css`, `public/tokens.css` (generated, not in git) |
+| Drawing the City's still parts in batches: tens of thousands of meshes merged into about a thousand draw calls (see Speed) | `public/batch.js` |
+| Lowering the canvas's resolution while frames come slow, and raising it back (see Speed) | `public/quality.js` |
 | The City itself | `public/city/` |
 
 ## The City (`public/city/`)
@@ -25,6 +27,13 @@ The game is a static page and a tiny server. There's no build step and no framew
 - `city.sky.configure({ mode, minutes, hour })` sets the time of day.
 
 `window.city` is the City, for poking at it from the devtools console.
+
+## Speed
+
+The towns are made of tens of thousands of small meshes, and three.js makes a draw call for each, twice with the sun's shadows: about 24,000 a frame for a whole island, more than most machines can send 60 times a second. Two wrappers from `app.js`, outside the City's copied files, bring that down:
+
+- **`batch.js`** merges the meshes that don't move into one per material and shadow settings, per 64-unit square of the map; the parts of the cars, boats, farm vehicles and horses that share a group are merged in that group's frame and ride with it. That takes a whole island to about 2,500–3,700 draw calls, and a town close up from about 4,700 to about 900, drawn the same to the pixel. The original meshes stay in the scene on layer 1, which the camera doesn't draw but the City's raycasters (picking, the chase view, the helicopter) are set to see, so clicking, outlines and cards work as before; the merged meshes can't be hit. After each frame it checks whether a batched mesh moved, hid, changed material or left the scene: the moving things' parts and the map near what you steer every frame, the rest of the map an eighth at a time, and all of it after `city.drive`, `fly`, `sail` or `tidy`. One that did is drawn on its own from then on, and its batch merged again without it. After `city.update` it takes in the new meshes, and every second the cars, boats and horses that came. `city.batches.stats()` says how many meshes are batched, into how many batches, and how long the check takes.
+- **`quality.js`** watches the frames: after two 2-second spells slower than 45 a second it lowers the renderer's pixel ratio by a quarter (not below 1), and after three quicker than 57 it raises it back, never to a ratio that was too slow. `city.quality.stats()` says where it is.
 
 ## The model
 

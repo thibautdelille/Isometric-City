@@ -4,6 +4,8 @@ The world is an island: a few towns joined by roads and a railway, farmland and 
 
 While it's built, a crane builds houses on a little street: a foundation, the frame, the walls, the roof, the garden. Once the world is ready it fades away.
 
+On a machine the world is heavy for, it's drawn a little less sharp while it would otherwise stutter, and sharp again once there's room.
+
 ## What's in a town
 
 Each town has a train station with its name on it, a car park below it, and three neighborhoods, each named after its street (Maple St, Oak St...) with a park on a corner.

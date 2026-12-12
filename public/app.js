@@ -4,6 +4,8 @@
 // boat's helm, build a garage, add a floor...), Find (⌘F), the towns menu,
 // the time of day and a new world. Plain DOM, no framework, like Rodin's.
 import { applyEdits, carName, generateWorld, loadSaved, save, worldSummary } from "./world.js";
+import { batchCity } from "./batch.js";
+import { keepSmooth } from "./quality.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -82,6 +84,10 @@ import("./city/city-canvas.js")
     requestAnimationFrame(() =>
       setTimeout(() => {
         city = m.mountCityCanvas($("#city-canvas"), { onPick: pickThing });
+        // Its still parts drawn in batches, as they're too many to draw one by one (batch.js).
+        city.batches = batchCity(city);
+        // And drawn at a lower resolution while frames come slow (quality.js).
+        city.quality = keepSmooth(city);
         city.sky.configure(cityTime());
         city.start();
         rebuild();
